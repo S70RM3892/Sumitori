@@ -153,3 +153,16 @@ test('CPU は自分で書くときも反則の手を出さない', () => {
     }
   }
 });
+
+test('別の人がログインしたら前の人の記録は混ざらない。はじめてのログインでは端末の記録を引き継ぐ', async () => {
+  const mem = new Map<string, string>();
+  Object.assign(globalThis, { localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) } });
+  const { claim, mark, records } = await import('../store');
+  mark('cat', false);
+  claim('a');
+  expect(records().miss.cat?.n).toBe(1);
+  claim('a');
+  expect(records().miss.cat?.n).toBe(1);
+  claim('b');
+  expect(records().miss).toEqual({});
+});

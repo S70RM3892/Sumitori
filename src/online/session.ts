@@ -1,7 +1,7 @@
 /** ログイン状態と、単語道場から読んだ復習の予定 */
 import { useSyncExternalStore } from 'react';
 import type { Word } from '../engine/dict';
-import { merge, records, update } from '../store';
+import { claim, merge, records, update } from '../store';
 import type { Account, DojoWord } from './client';
 import { builtinWordId } from './ids';
 
@@ -28,6 +28,7 @@ export const useSession = () =>
   );
 
 async function after(account: Account): Promise<void> {
+  claim(account.id);
   set({ account });
   const c = await import('./client');
   await Promise.all([c.readDojo(account.id).then((dojo) => set({ dojo })).catch(() => set({ dojoFailed: true })), save()]);
@@ -51,10 +52,13 @@ export async function leave(): Promise<void> {
   set({ account: null, dojo: null, dojoFailed: false, synced: null });
 }
 export async function save(): Promise<void> {
-  if (!s.account) return;
+  const uid = s.account?.id;
+  if (!uid) return;
   try {
-    const next = await (await import('./client')).syncRecords(s.account.id, records(), merge);
-    update(() => next);
+    const next = await (await import('./client')).syncRecords(uid, records(), merge);
+    // 通信の間に人が替わっていたら捨てる。間に付いた記録は消さずに合わせる
+    if (s.account?.id !== uid) return;
+    update((r) => merge(r, next));
     set({ synced: true });
   } catch {
     set({ synced: false });

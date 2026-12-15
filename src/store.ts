@@ -24,6 +24,7 @@ export interface Prefs {
 }
 const RK = 'sumitori.records.v1';
 const PK = 'sumitori.prefs.v1';
+const OK = 'sumitori.owner';
 const EMPTY: Records = {
   solo: { best: 0, chain: 0 },
   duel: { best: 0, win: 0, lose: 0, draw: 0 },
@@ -65,6 +66,12 @@ export function setPrefs(p: Partial<Prefs>): void {
 export function update(f: (r: Records) => Records): void {
   rec = f(rec);
   save(RK, rec);
+}
+/** この端末の記録を、ログインした人のものにする。前に別の人のものだったら、混ぜずに空から始める */
+export function claim(uid: string): void {
+  const owner = localStorage.getItem(OK);
+  if (owner && owner !== uid) update(() => EMPTY);
+  if (owner !== uid) localStorage.setItem(OK, uid);
 }
 /** 答えた結果を帳面に書く */
 export function mark(word: string, ok: boolean): void {
