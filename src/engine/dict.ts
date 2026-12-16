@@ -66,6 +66,17 @@ export class Dict {
   after(prev: string, k: number): number[] {
     return formsOf(prev).flatMap((f) => (k < f.length ? this.startingWith(f.slice(-k)) : []));
   }
+  private deep = new Map<number, number>();
+  /** この語の次に、札の語でできるいちばん深い重なり */
+  deepest(id: number): number {
+    let k = this.deep.get(id);
+    if (k === undefined) {
+      const w = this.words[id].w;
+      for (k = w.length - 1; k > 0; k--) if (this.after(w, k).some((x) => x !== id && dealable(this.words[x]))) break;
+      this.deep.set(id, k);
+    }
+    return k;
+  }
   /** 枯れ字: この字で始まる語がとても少なく、続けにくい終わり方（y・x・z・k など） */
   isDry(w: string): boolean {
     return this.after(w, 1).length < 30;

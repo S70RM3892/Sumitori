@@ -32,7 +32,7 @@ npm run deploy   # dist/ を gh-pages ブランチに置く
 
 - `src/engine/` — 規則と出題。画面に依存せず、乱数の種が同じなら同じ結果になる。
 - `src/ink/` — 墨流しの模様（WebGL2）と音。
-- `src/online/` — ログイン、記録、友達の部屋（`room.ts`。Supabase Realtime の放送だけを使い、部屋主の端末が正しい盤を持って全員に配る）。
+- `src/online/` — ログイン、記録、友達の部屋（`room.ts`。Supabase Realtime の放送だけを使い、部屋主の端末が正しい盤を持って全員に配り、部屋主がいなくなれば残った人が引き継ぐ）。
 - `src/ui/` — 画面。
 
 ### 単語データ

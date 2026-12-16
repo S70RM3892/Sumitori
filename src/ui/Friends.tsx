@@ -22,7 +22,7 @@ const MAX = 6;
 export function Online({ dict, code }: { dict: Dict; code: string }) {
   const { account } = useSession();
   const prefs = usePrefs();
-  const host = useMemo(() => sessionStorage.getItem(HOST_KEY) === code, [code]);
+  const creator = useMemo(() => sessionStorage.getItem(HOST_KEY) === code, [code]);
   const net = useRef<Room | null>(null);
   const [room, setRoom] = useState<RoomState | null>(null);
   const [hostHere, setHostHere] = useState(true);
@@ -30,17 +30,17 @@ export function Online({ dict, code }: { dict: Dict; code: string }) {
   const [asked, setAsked] = useState(0);
   const [open, setOpen] = useState(false);
   const kura = { open, show: () => setOpen(true) };
-  const name = account?.name ?? (prefs.nick || (host ? '部屋主' : '客'));
+  const name = account?.name ?? (prefs.nick || (creator ? '部屋主' : '客'));
   useEffect(() => {
     let off = false;
     import('../online/room').then(
       (m) => {
         if (off) return;
-        net.current = new m.Room(code, host, name, {
+        net.current = new m.Room(code, creator, readPrefs().range, name, {
           onRoom: setRoom,
           onHostHere: setHostHere,
           onFail: setFail,
-          deal: (sides) => newGame(dict, { mode: 'duel', range: readPrefs().range, seed: randomSeed(), sides }),
+          deal: (sides, range) => newGame(dict, { mode: 'duel', range, seed: randomSeed(), sides }),
           apply: (s, a) => apply(dict, s, a),
           cpuName: (level) => CPUS[level - 1].name,
         });
@@ -49,8 +49,8 @@ export function Online({ dict, code }: { dict: Dict; code: string }) {
     );
     return () => {
       off = true;
-      // 部屋主が戻る操作で離れただけなら、部屋は残しておく
-      if (host) net.current?.close();
+      // 部屋を作った人が戻る操作で離れただけなら、席は残しておく
+      if (creator) net.current?.close();
       else net.current?.leave();
     };
     // 部屋が変わったときだけつなぎ直す
@@ -66,6 +66,18 @@ export function Online({ dict, code }: { dict: Dict; code: string }) {
     return () => clearTimeout(t);
   }, [name]);
 
+  // CPU に代わられていた人は、画面に触れれば戻れる
+  useEffect(() => {
+    const on = () => net.current?.awake();
+    addEventListener('pointerdown', on);
+    addEventListener('keydown', on);
+    return () => {
+      removeEventListener('pointerdown', on);
+      removeEventListener('keydown', on);
+    };
+  }, []);
+
+  const host = !!room && room.host === net.current?.me;
   const quit = () => {
     net.current?.leave();
     location.hash = '/shiritori';
@@ -87,11 +99,15 @@ export function Online({ dict, code }: { dict: Dict; code: string }) {
     const away = room.members.filter((m) => !m.here && room.seats.includes(m.id));
     const ready = room.members.filter((m) => room.ready.includes(m.id) && m.id !== net.current!.me).map((m) => m.name);
     const note = !hostHere
-      ? '部屋主の通信が切れている。戻るのを待っている…'
+      ? host
+        ? '通信が切れている。つながるのを待っている…'
+        : '部屋主の通信が切れている。まもなく、ほかの人が引き継ぐ'
       : s.over
         ? ready.length
           ? `もう一局を望んでいる: ${ready.join('、')}`
           : ''
+        : s.sides[me].cpu
+          ? 'CPUが代わりに打っている。画面に触れると戻れる'
         : away.some((m) => room.seats[s.turn] === m.id)
           ? `${s.sides[s.turn].name}の通信が切れている。${s.sides[s.turn].cpu ? 'CPUが代わりに打つ' : '戻らなければCPUが代わる'}`
           : '';
@@ -109,7 +125,7 @@ export function Online({ dict, code }: { dict: Dict; code: string }) {
           setAsked(room.gameNo);
           net.current?.ready();
         }}
-        online={{ host, ready, start: () => net.current?.start(), kura }}
+        online={{ host: host && hostHere, ready, start: () => net.current?.begin(), skip: () => net.current?.skip(), kura }}
         quit={quit}
       />
       {side}
@@ -212,14 +228,18 @@ function Lobby({ code, host, fail, room, net, named, quit, kura }: { code: strin
                 </button>
               ))}
             </div>
-            <button className="main wide" disabled={count < 2} onClick={() => net?.start()}>
+            <button className="main wide" disabled={count < 2} onClick={() => net?.begin()}>
               {count < 2 ? '友達を待っている…' : `${count}人ではじめる`}
             </button>
           </>
-        ) : (
+        ) : room.game && !room.game.over ? (
           <p className="say" role="status">
-            {room.game && !room.game.over ? '対局の途中。次の局から入れる' : '部屋主が始めるのを待っている…'}
+            対局の途中。次の局から入れる
           </p>
+        ) : (
+          <button className="main wide" disabled={count < 2} onClick={() => net?.begin()}>
+            {`${count}人ではじめる`}
+          </button>
         )}
       </section>
     </main>

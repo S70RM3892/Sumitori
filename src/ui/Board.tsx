@@ -1,8 +1,8 @@
 /** しりとりの盤。1 人でも、CPU とでも、友達とでも同じものを使う */
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { clean, type Dict, formsOf, linked, skipsLy } from '../engine/dict';
 import { choices } from '../engine/quiz';
-import { check, cpuAction, FINALE, hardness, LIVES, pointsFor, pointsOf, rankOf, roundsLeft, stopBonusFor, tailOf, type Action, type State } from '../engine/shiritori';
+import { check, cpuAction, DEEP, dream, FINALE, hardness, LIVES, pointsFor, pointsOf, rankOf, roundsLeft, stopBonusFor, tailOf, type Action, type State } from '../engine/shiritori';
 import { sound } from '../ink/sound';
 import { water } from '../ink/water';
 import { save } from '../online/session';
@@ -20,8 +20,9 @@ interface Props {
   note?: string;
   asked?: boolean;
   /** 通信対戦。CPU の手は部屋主の端末だけが決める */
-  online?: { host: boolean; ready: string[]; start: () => void; kura: { open: boolean; show: () => void } };
+  online?: { host: boolean; ready: string[]; start: () => void; skip: () => void; kura: { open: boolean; show: () => void } };
 }
+const KANJI = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五'];
 interface Quiz {
   id: number;
   list: string[];
@@ -35,6 +36,8 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
   const [text, setText] = useState('');
   const [problem, setProblem] = useState('');
   const [pop, setPop] = useState<{ n: number; text: string; mine: boolean } | null>(null);
+  /** 大技の見せ場 */
+  const [feat, setFeat] = useState<{ n: number; word: string; k: number; pts: number; who: string } | null>(null);
   const tail = tailOf(dict, s);
   const link = s.chain[s.chain.length - 1];
   const mine = s.turn === me && !s.over;
@@ -42,6 +45,8 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
   const n = s.sides.length;
   const foe = s.sides[(me + 1) % n];
   const up = s.sides[s.turn];
+
+  const sleeping = useMemo(() => (mine ? dream(dict, s) : 0), [s.count, mine]);
 
   useEffect(() => {
     water.clear();
@@ -65,6 +70,11 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
       const color = s.mode === 'duel' ? my : k > 1;
       water.ring(color ? 'color' : 'ink', Math.min(k, 5), color ? Math.min(1, (k - 1) / 3) : n > 2 ? 0.25 + (l.by / n) * 0.75 : Math.min(1, 0.45 + k * 0.14));
       sound.drop(k);
+      // 大技: 深いほど輪を重ね、重なった文字を大きく見せる
+      if (k >= DEEP) {
+        for (let i = 0; i < k; i++) setTimeout(() => water.ring(i % 4 === 3 ? 'water' : 'color', 2 + (i % 3), i / (k - 1)), 160 * (i + 1));
+        setFeat({ n: s.count, word: it.w, k, pts, who: my ? '' : s.sides[l.by].name });
+      }
       if (my) mark(dict.words[l.link.w].w, true);
       const me0 = s.sides[l.by].score;
       const rest = Math.max(0, ...s.sides.filter((_, i) => i !== l.by).map((x) => x.score));
@@ -116,13 +126,13 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
     if (s.over || !s.sides[s.turn].cpu || (online ? !online.host : reading)) return;
     const t = setTimeout(() => act(cpuAction(dict, s)), 1700 + Math.random() * 900);
     return () => clearTimeout(t);
-  }, [s, reading]);
+  }, [s, reading, online?.host]);
 
-  // 長く止まっている番は、部屋主が飛ばせる
+  // 長く止まっている番は、だれでも CPU に任せられる
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     setSlow(false);
-    if (!online?.host) return;
+    if (!online) return;
     const t = setTimeout(() => setSlow(true), 45_000);
     return () => clearTimeout(t);
   }, [s.count]);
@@ -167,7 +177,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
   const card = quiz && dict.words[quiz.id];
   const stuck = !side.hand.some((id) => linked(tail, dict.words[id].w));
   const hope = mine && typing.length > 2 && linked(tail, typing) ? `${typing.length}文字${linked(tail, typing) > 1 ? `・重ね×${linked(tail, typing)}` : ''}。書けたら +${pointsOf(dict, s, typing, 'A1', true).total} から` : '';
-  const say = note || problem || hope || (!mine ? `${up.name}が考えている…` : stuck ? 'つながる札がない。書くか、筆を置く' : fin ? `しまい墨。点が${s.finale![me]}倍${s.chance >= 0 ? '、逆転札がある' : ''}` : formsOf(tail).length > 1 ? `${tail.slice(-1)} からでも、ly を無視して ${formsOf(tail)[1].slice(-1)} からでもいい` : 'つながる札を選ぶ');
+  const say = note || problem || hope || (!mine ? `${up.name}が考えている…` : stuck ? 'つながる札がない。書くか、筆を置く' : fin ? `しまい墨。点が${s.finale![me]}倍${s.chance >= 0 ? '、逆転札がある' : ''}` : sleeping >= DEEP ? `この終わりには、重ね×${sleeping} が眠っている` : formsOf(tail).length > 1 ? `${tail.slice(-1)} からでも、ly を無視して ${formsOf(tail)[1].slice(-1)} からでもいい` : 'つながる札を選ぶ');
   return (
     <main className="game">
       <header className={n > 2 ? 'hud many' : 'hud'}>
@@ -216,8 +226,15 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
           </>
         )}
       </header>
+      {feat && feat.n === s.count && (
+        <p className="finale feat" key={`f${feat.n}`}>
+          <small>{feat.who || (feat.k >= 8 ? '神業' : '大技')}</small>
+          <b>{KANJI[feat.k] ?? feat.k}重ね</b>
+          <Ink word={feat.word} head={feat.k} />　+{feat.pts}
+        </p>
+      )}
       {fin && (
-        <p className="finale">
+        <p className={feat?.n === s.count ? 'finale after' : 'finale'}>
           <b>しまい墨</b>
           最後の1巡。{s.finale![me] === FINALE.chase ? `あなたの点は${FINALE.chase}倍` : `点は${FINALE.lead}倍、追う人は${FINALE.chase}倍`}
         </p>
@@ -263,8 +280,8 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
             <p className="say" role="status">
               {say}
               {slow && !mine && !up.cpu && (
-                <button className="skip" onClick={() => act({ type: 'pass' })}>
-                  この番を飛ばす
+                <button className="skip" onClick={() => online!.skip()}>
+                  CPUに任せる
                 </button>
               )}
             </p>
@@ -276,7 +293,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
                   <li key={id}>
                     <button
                       disabled={!k}
-                      className={k && id === s.chance ? 'chance' : ''}
+                      className={`${k && id === s.chance ? 'chance' : ''}${w.length > 12 ? ' longest' : w.length > 9 ? ' longer' : ''}`}
                       onClick={() => choose(id)}
                       onPointerEnter={() => k && setHover(id)}
                       onPointerLeave={() => setHover(-1)}
@@ -373,7 +390,7 @@ function Result({ dict, s, me, again, asked, note, quit, online }: { dict: Dict;
         )}
         <Missed rows={s.missed.filter((m) => m.by === me).map((m) => ({ word: dict.words[m.w].w, note: dict.words[m.w].ja }))} />
         {note && <p>{note}</p>}
-        {asked && online?.host ? (
+        {asked && online ? (
           <button className="main wide" onClick={online.start}>
             待たずに始める
           </button>

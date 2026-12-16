@@ -91,6 +91,15 @@ export function newGame(d: Dict, o: { mode: State['mode']; range: Range; seed: n
   return s;
 }
 
+/** これだけ重なれば大技として扱う */
+export const DEEP = 5;
+/** 場の語に、まだ出ていない札の語で重ねられるいちばん深い文字数 */
+export function dream(d: Dict, s: State): number {
+  const id = s.chain[s.chain.length - 1].w;
+  const w = d.words[id].w;
+  for (let k = d.deepest(id); k > 0; k--) if (d.after(w, k).some((x) => !s.used.includes(x) && dealable(d.words[x]))) return k;
+  return 0;
+}
 export const tailOf = (d: Dict, s: State): string => d.words[s.chain[s.chain.length - 1].w].w;
 
 /** 場が始まりの語を出す。続けやすい語から選ぶ */
@@ -123,10 +132,14 @@ function refill(d: Dict, s: State, weight: Weight): void {
 
   // どの範囲でも、4 割ほどはやさしい語を配る
   const playable = (): number => {
+    // 仕込み札: 次の人が深く重ねられる語を、ときどき混ぜる
+    const seed = next(s) < 0.3;
     const easy = next(s) < 0.4;
     const r = next(s);
-    for (let k = Math.min(r < 0.4 ? 1 : r < 0.78 ? 2 : 8, tail.length - 1); k > 0; k--) {
+    for (let k = Math.min(r < 0.4 ? 1 : r < 0.72 ? 2 : tail.length, tail.length - 1); k > 0; k--) {
       const ids = d.after(tail, k).filter((id) => d.words[id].w !== tail && free(id));
+      const bait = seed ? ids.filter((id) => d.deepest(id) >= DEEP) : [];
+      if (bait.length) return pick(s, bait, weight);
       const soft = easy ? ids.filter((id) => isEasy(d.words[id])) : [];
       if (ids.length) return pick(s, soft.length ? soft : ids, weight);
     }
@@ -154,7 +167,7 @@ function refill(d: Dict, s: State, weight: Weight): void {
   s.chance = -1;
   if (s.finale && s.finale[s.turn] === FINALE.chase) {
     const depth = (id: number) => linked(tail, d.words[id].w);
-    for (let k = Math.min(8, tail.length - 1); k > 1 && s.chance < 0; k--) {
+    for (let k = tail.length - 1; k > 1 && s.chance < 0; k--) {
       const held = side.hand.find((id) => depth(id) === k);
       const ids = held === undefined ? d.after(tail, k).filter((id) => d.words[id].w !== tail && depth(id) === k && free(id)) : [];
       if (held !== undefined) s.chance = held;

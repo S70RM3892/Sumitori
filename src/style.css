@@ -118,11 +118,19 @@ dialog::backdrop { background: light-dark(#10151c80, #000000a8); }
 .rank b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rank strong { font-size: 20px; }
 .rank .me { color: var(--ink); border-bottom: 3px solid; border-image: var(--dusk) 1; }
+@media (max-width: 720px) {
+  .hand .longer .word { font-size: 17px; }
+  .hand .longest .word { font-size: 14px; }
+  .hand .longest, .hand .longer { padding-inline: 10px; column-gap: 4px; }
+}
 /* しまい墨: 最後の 1 巡 */
 .game { position: relative; }
 .finale { position: absolute; z-index: 3; top: 30%; left: 50%; width: 100vw; transform: translateX(-50%); padding: 14px var(--side) 18px; text-align: center; background: var(--paper); border-block: 3px solid; border-image: var(--dusk) 1; pointer-events: none; animation: finale 3s both; }
 .finale b { display: block; font-size: clamp(46px, 13vw, 84px); line-height: 1.2; letter-spacing: 0.06em; }
 @keyframes finale { 0% { opacity: 0; clip-path: inset(0 100% 0 0); } 14%, 80% { opacity: 1; clip-path: inset(0); } 100% { opacity: 0; clip-path: inset(0); } }
+.finale.after { animation-delay: 2.6s; }
+.feat { font-weight: 800; }
+.feat small { display: block; font-size: 16px; }
 .hud .left b { border-bottom: 3px solid; border-image: var(--dusk) 1; }
 .hand .chance { position: relative; border: 2px solid; border-image: var(--dusk) 1; }
 .hand .chance i { position: absolute; top: -11px; right: 10px; padding: 0 7px; font: 800 13px/20px 'Shippori Mincho B1', serif; color: light-dark(#fff, #0b0e13); background: var(--dusk); }
