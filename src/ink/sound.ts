@@ -37,5 +37,7 @@ export const sound = {
   },
   miss: () => tone(150, 82, 0.4, 0.16),
   tap: () => tone(900, 640, 0.05, 0.03),
+  /** 番が来た知らせ */
+  call: () => [3, 5].forEach((i, j) => tone(SCALE[i], SCALE[i] * 1.001, 0.8, 0.11, j * 0.16, 'triangle')),
   end: () => [0, 2, 3, 5].forEach((i, j) => tone(SCALE[i], SCALE[i] * 1.001, 1.5, 0.07, j * 0.14, 'triangle')),
 };

@@ -104,6 +104,7 @@ export class Nagashi {
   private raf = 0;
   private last = 0;
   private visible = true;
+  private held = false;
   private colors: NagashiColors;
   private ro?: ResizeObserver;
   private io?: IntersectionObserver;
@@ -213,6 +214,12 @@ export class Nagashi {
     this.wake();
   }
 
+  /** ほかのものに隠れている間は描かない */
+  hold(v: boolean): void {
+    this.held = v;
+    this.wake();
+  }
+
   setCalm(v: boolean): void {
     if (v === this.calm) return;
     this.calm = v;
@@ -276,13 +283,13 @@ export class Nagashi {
   }
 
   private wake(): void {
-    if (this.gl && !this.raf && this.visible) this.raf = requestAnimationFrame(this.frame);
+    if (this.gl && !this.raf && this.visible && !this.held) this.raf = requestAnimationFrame(this.frame);
   }
 
   private frame = (now: number): void => {
     this.raf = 0;
     const gl = this.gl;
-    if (!gl || !this.visible) return;
+    if (!gl || !this.visible || this.held) return;
     const moving = now - this.eyeAt < GROW_MS || this.drops.some((d) => now - d.at < GROW_MS);
     // 広がっている間は毎回、ゆれているだけのときは 30 回/秒
     if (this.calm || moving || now - this.last > 32 || !this.last) {

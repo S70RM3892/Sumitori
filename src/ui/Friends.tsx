@@ -2,12 +2,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dict } from '../engine/dict';
 import { randomSeed } from '../engine/rng';
-import { apply, newGame } from '../engine/shiritori';
+import { apply, newGame, tailOf } from '../engine/shiritori';
 import { water } from '../ink/water';
 import type { Room, RoomState } from '../online/room';
 import { useSession } from '../online/session';
 import { prefs as readPrefs, setPrefs, usePrefs } from '../store';
 import { Board } from './Board';
+import { Dojo } from './Dojo';
 import { Back, Eye } from './parts';
 
 export const CPUS = [
@@ -27,6 +28,8 @@ export function Online({ dict, code }: { dict: Dict; code: string }) {
   const [hostHere, setHostHere] = useState(true);
   const [fail, setFail] = useState('');
   const [asked, setAsked] = useState(0);
+  const [open, setOpen] = useState(false);
+  const dojo = { open, show: () => setOpen(true) };
   const name = account?.name ?? (prefs.nick || (host ? '部屋主' : '客'));
   useEffect(() => {
     let off = false;
@@ -68,8 +71,19 @@ export function Online({ dict, code }: { dict: Dict; code: string }) {
     location.hash = '/shiritori';
   };
   const me = room && net.current ? room.seats.indexOf(net.current.me) : -1;
-  if (!fail && room?.game && me >= 0) {
-    const s = room.game;
+  const g = !fail && room?.game && me >= 0 ? room.game : null;
+  const [text, call] = fail
+    ? [fail, '盤に戻る']
+    : !g
+      ? [room ? `部屋 ${code}　${room.members.filter((m) => m.here).length + room.cpus.length}人` : '', '']
+      : g.over
+        ? ['終局', asked === room!.gameNo ? '' : '結果を見る']
+        : g.turn === me
+          ? [`あなたの番　${tailOf(dict, g)}`, '盤に戻る']
+          : [`${g.sides[g.turn].name}の番　${tailOf(dict, g)}`, ''];
+  const side = <Dojo open={open} close={() => setOpen(false)} text={text} call={call} />;
+  if (g && room) {
+    const s = g;
     const away = room.members.filter((m) => !m.here && room.seats.includes(m.id));
     const ready = room.members.filter((m) => room.ready.includes(m.id) && m.id !== net.current!.me).map((m) => m.name);
     const note = !hostHere
@@ -82,6 +96,7 @@ export function Online({ dict, code }: { dict: Dict; code: string }) {
           ? `${s.sides[s.turn].name}の通信が切れている。${s.sides[s.turn].cpu ? 'CPUが代わりに打つ' : '戻らなければCPUが代わる'}`
           : '';
     return (
+      <>
       <Board
         key={room.gameNo}
         dict={dict}
@@ -94,15 +109,22 @@ export function Online({ dict, code }: { dict: Dict; code: string }) {
           setAsked(room.gameNo);
           net.current?.ready();
         }}
-        online={{ host, ready, start: () => net.current?.start() }}
+        online={{ host, ready, start: () => net.current?.start(), dojo }}
         quit={quit}
       />
+      {side}
+      </>
     );
   }
-  return <Lobby code={code} host={host} fail={fail} room={room} net={net.current} named={!account} quit={quit} />;
+  return (
+    <>
+      <Lobby code={code} host={host} fail={fail} room={room} net={net.current} named={!account} quit={quit} dojo={dojo} />
+      {side}
+    </>
+  );
 }
 
-function Lobby({ code, host, fail, room, net, named, quit }: { code: string; host: boolean; fail: string; room: RoomState | null; net: Room | null; named: boolean; quit: () => void }) {
+function Lobby({ code, host, fail, room, net, named, quit, dojo }: { code: string; host: boolean; fail: string; room: RoomState | null; net: Room | null; named: boolean; quit: () => void; dojo: { open: boolean; show: () => void } }) {
   const prefs = usePrefs();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -144,6 +166,9 @@ function Lobby({ code, host, fail, room, net, named, quit }: { code: string; hos
     <main className="game lobby">
       <button className="back" onClick={quit} style={{ justifySelf: 'start' }}>
         部屋を出る
+      </button>
+      <button className="back aside" onClick={dojo.show} disabled={dojo.open}>
+        待つ間に単語道場
       </button>
       <Eye>
         <p>部屋の番号</p>

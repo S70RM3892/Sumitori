@@ -30,6 +30,7 @@ export const water = {
     n?.clear();
     n?.eye(0);
   },
+  hold: (v: boolean) => n?.hold(v),
   center: (x: number, y: number) => n?.center(x, y),
   eyePx: (px: number) => n?.eye(px > 0 ? n.toUnit(px) : 0),
   /** 目のまわりに輪を 1 本。size は 1〜4 */

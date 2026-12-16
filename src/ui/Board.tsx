@@ -20,7 +20,7 @@ interface Props {
   note?: string;
   asked?: boolean;
   /** 通信対戦。CPU の手は部屋主の端末だけが決める */
-  online?: { host: boolean; ready: string[]; start: () => void };
+  online?: { host: boolean; ready: string[]; start: () => void; dojo: { open: boolean; show: () => void } };
 }
 interface Quiz {
   id: number;
@@ -267,6 +267,11 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
                 );
               })}
             </ul>
+            {online && !mine && !online.dojo.open ? (
+              <button className="wide" onClick={online.dojo.show}>
+                待つ間に単語道場
+              </button>
+            ) : (
             <form className="field" onSubmit={write}>
               <input
                 id="write"
@@ -290,6 +295,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
                 筆を置く
               </button>
             </form>
+            )}
           </>
         )}
       </section>
@@ -347,6 +353,11 @@ function Result({ dict, s, me, again, asked, note, quit, online }: { dict: Dict;
         ) : (
           <button className="main wide" disabled={asked} onClick={again}>
             {asked ? 'ほかの人を待っている…' : 'もう一局'}
+          </button>
+        )}
+        {asked && online && !online.dojo.open && (
+          <button className="wide" onClick={online.dojo.show}>
+            待つ間に単語道場
           </button>
         )}
         <div className="row">
