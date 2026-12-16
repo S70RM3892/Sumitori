@@ -9,22 +9,24 @@ export interface Word {
   others: string[];
   cores: string[];
 }
-export const MAX_OVERLAP = 4;
+/** 頭の索引を作る文字数。これより長い重なりも数える */
+const INDEXED = 4;
 
-/** a の終わりと b の始まりが重なる最大の文字数（1〜4）。つながらなければ 0 */
+/** a の終わりと b の始まりが重なる最大の文字数。語を丸ごとは重ねない。つながらなければ 0 */
 export function overlap(a: string, b: string): number {
-  for (let k = Math.min(MAX_OVERLAP, a.length - 1, b.length - 1); k > 0; k--) if (a.endsWith(b.slice(0, k))) return k;
+  for (let k = Math.min(a.length, b.length) - 1; k > 0; k--) if (a.endsWith(b.slice(0, k))) return k;
   return 0;
 }
 
 /** 全角の英字や、変換で入った空白も、半角の小文字 1 語としてそろえる */
 export const clean = (s: string): string => s.normalize('NFKC').replace(/[\s\u200b\ufeff]/g, '').toLowerCase();
 
-/**
- * つなぐときと長さを数えるときの形。-ly は数えない（quickly の次は quick からつなぐ）。
- * -ly の語は山ほどあるのに y で始まる語は 20 ほどしかなく、ly をつけるだけで相手を止められてしまうため。
- */
-export const stem = (w: string): string => (w.length > 3 && w.endsWith('ly') ? w.slice(0, -2) : w);
+/** つなぐのに使える形。-ly の語は、ly を無視してもよい（quickly の次は k でも y でもよい） */
+export const formsOf = (w: string): string[] => (w.length > 3 && w.endsWith('ly') ? [w, w.slice(0, -2)] : [w]);
+/** 前の語 a と次の語 b の重なり。ly を無視したほうが多く重なるなら、そちらで数える */
+export const linked = (a: string, b: string): number => Math.max(...formsOf(a).map((f) => overlap(f, b)));
+/** ly を無視したときだけ、その重なりになる */
+export const skipsLy = (a: string, b: string): boolean => linked(a, b) > overlap(a, b);
 
 export class Dict {
   /** 前半 core 語が札や CPU の手に使う語。その後ろは、自分で書いたときだけ認める語 */
@@ -38,7 +40,7 @@ export class Dict {
     this.core = this.words.length;
     for (const x of this.words) {
       this.byWord.set(x.w, x.id);
-      for (let k = 1; k <= Math.min(MAX_OVERLAP, x.w.length - 1); k++) {
+      for (let k = 1; k <= Math.min(INDEXED, x.w.length - 1); k++) {
         const p = x.w.slice(0, k);
         const list = this.byPrefix.get(p);
         if (list) list.push(x.id);
@@ -57,11 +59,16 @@ export class Dict {
     return id === undefined ? undefined : this.words[id];
   }
   startingWith(prefix: string): number[] {
-    return this.byPrefix.get(prefix) ?? [];
+    const ids = this.byPrefix.get(prefix.slice(0, INDEXED)) ?? [];
+    return prefix.length <= INDEXED ? ids : ids.filter((id) => this.words[id].w.length > prefix.length && this.words[id].w.startsWith(prefix));
+  }
+  /** 前の語と、尻の k 文字でつながる語 */
+  after(prev: string, k: number): number[] {
+    return formsOf(prev).flatMap((f) => (k < f.length ? this.startingWith(f.slice(-k)) : []));
   }
   /** 枯れ字: この字で始まる語がとても少なく、続けにくい終わり方（y・x・z・k など） */
   isDry(w: string): boolean {
-    return this.startingWith(stem(w).slice(-1)).length < 30;
+    return this.after(w, 1).length < 30;
   }
 }
 

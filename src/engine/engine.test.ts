@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import raw from '../data/words.json';
 import wideRaw from '../data/wide.json';
 import rootsRaw from '../data/roots.json';
-import { Dict, inRange, overlap, stem, type RawWord } from './dict';
+import { Dict, formsOf, inRange, linked, overlap, type RawWord } from './dict';
 import { choices } from './quiz';
 import { next } from './rng';
 import { makeRoots, type RawRoot } from './roots';
@@ -44,7 +44,7 @@ describe('しりとり', () => {
         expect(hand.length).toBe(HAND);
         expect(new Set(hand).size).toBe(HAND);
         expect(hand.some((x) => s.used.includes(x))).toBe(false);
-        if (!d.isDry(tailOf(d, s))) expect(hand.filter((x) => overlap(tailOf(d, s), d.words[x].w)).length).toBeGreaterThanOrEqual(3);
+        if (!d.isDry(tailOf(d, s))) expect(hand.filter((x) => linked(tailOf(d, s), d.words[x].w)).length).toBeGreaterThanOrEqual(3);
         s = apply(d, s, cpuAction(d, s, r))!;
       }
     }
@@ -54,7 +54,7 @@ describe('しりとり', () => {
       const { s } = play(seed, 3, 1);
       expect(s.count).toBe(ROUNDS * 2);
       expect(new Set(s.chain.map((l) => l.w)).size).toBe(s.chain.length);
-      s.chain.forEach((l, i) => l.by >= 0 && expect(overlap(stem(d.words[s.chain[i - 1].w].w), d.words[l.w].w)).toBe(l.k));
+      s.chain.forEach((l, i) => l.by >= 0 && expect(linked(d.words[s.chain[i - 1].w].w, d.words[l.w].w)).toBe(l.k));
     }
   });
   test('同じ種と同じ手からは同じ結果になる（通信対戦の前提）', () => {
@@ -84,7 +84,7 @@ describe('しりとり', () => {
     const tail = tailOf(d, s);
     expect(check(d, s, 'qqqq')).toEqual({ problem: 'unknown' });
     expect(check(d, s, tail)).toEqual({ problem: 'used' });
-    const off = d.words.find((w) => !overlap(tail, w.w) && w.w !== tail)!;
+    const off = d.words.find((w) => !linked(tail, w.w) && w.w !== tail)!;
     expect(check(d, s, off.w)).toEqual({ problem: 'unlinked' });
     const other = d.startingWith(tail.slice(-1)).find((x) => !s.sides[0].hand.includes(x))!;
     expect(apply(d, s, { type: 'play', w: other, typed: false, ok: true })).toBeNull();
@@ -264,7 +264,7 @@ test('しまい墨: 最後の 1 巡だけ、先頭は 2 倍、追う人は 3 倍
             chances++;
             expect(boost).toBe(FINALE.chase);
             expect(s.sides[s.turn].hand).toContain(s.chance);
-            expect(overlap(tailOf(d, s), d.words[s.chance].w)).toBeGreaterThan(1);
+            expect(linked(tailOf(d, s), d.words[s.chance].w)).toBeGreaterThan(1);
           }
         } else expect(s.chance).toBe(-1);
         s = apply(d, s, cpuAction(d, s, r))!;
@@ -274,27 +274,31 @@ test('しまい墨: 最後の 1 巡だけ、先頭は 2 倍、追う人は 3 倍
   expect(chances).toBeGreaterThan(80);
 });
 
-test('-ly は数えない: ly を除いた形からつなぎ、長さの点にもならない', () => {
+test('重なりは何文字でも数える', () => {
+  expect(overlap('denomination', 'nationalism')).toBe(6);
+  expect(overlap('international', 'nationalism')).toBe(8);
+});
+test('-ly は無視してもよく、重なりの多いほうで数える', () => {
   const s = newGame(d, { mode: 'solo', range: 'all', seed: 3, sides: [{ name: 'a', cpu: 0 }] });
-  const c = tailOf(d, s).slice(-1);
-  expect(pointsOf(d, s, c + '-----ly', 'A1', false).total).toBe(pointsOf(d, s, c + '-----', 'A1', false).total);
   const q = { ...s, chain: [{ ...s.chain[0], w: d.find('quickly')!.id }] };
-  expect(tailOf(d, q)).toBe('quick');
-  expect(check(d, q, 'kind')).toHaveProperty('id');
-  expect(check(d, q, 'yellow')).toEqual({ problem: 'unlinked' });
+  for (const w of ['kind', 'yellow', 'lyrics']) expect(check(d, q, w), w).toHaveProperty('id');
+  expect(check(d, q, 'apple')).toEqual({ problem: 'unlinked' });
+  expect(linked('quickly', 'lyrics')).toBe(2);
+  expect(linked('nearly', 'early')).toBe(3);
+  expect(linked('nearly', 'earth')).toBe(3);
 });
 
 test('どの字で終わっても、つながる札が配られる', () => {
   for (const range of ['kihon', 'kyote', 'niji', 'all'] as const) {
     for (const c of 'abcdefghiklmnoprstuvwxyz') {
-      const from = d.words.find((w) => w.w.length > 3 && stem(w.w).endsWith(c));
+      const from = d.words.find((w) => w.w.length > 3 && formsOf(w.w).length === 1 && w.w.endsWith(c));
       if (!from) continue;
       const s = newGame(d, { mode: 'duel', range, seed: 5, sides: [{ name: 'a', cpu: 2 }, { name: 'b', cpu: 2 }] });
       // 前の人がこの語を書いたことにする
-      const link = overlap(tailOf(d, s), from.w);
-      const q = link ? s : { ...s, chain: [{ ...s.chain[0], w: d.words.find((w) => w.w.length > 3 && stem(w.w).endsWith(from.w[0]) && w.id !== from.id)!.id }] };
+      const link = linked(tailOf(d, s), from.w);
+      const q = link ? s : { ...s, chain: [{ ...s.chain[0], w: d.words.find((w) => w.w.length > 3 && formsOf(w.w).length === 1 && w.w.endsWith(from.w[0]) && w.id !== from.id)!.id }] };
       const n = apply(d, q, { type: 'play', w: from.id, typed: true, ok: true })!;
-      const fits = n.sides[n.turn].hand.filter((id) => overlap(tailOf(d, n), d.words[id].w));
+      const fits = n.sides[n.turn].hand.filter((id) => linked(tailOf(d, n), d.words[id].w));
       expect(fits.length, `${range} ${from.w}`).toBeGreaterThanOrEqual(c === 'x' ? 1 : 3);
     }
   }

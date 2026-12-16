@@ -2,7 +2,7 @@
  * しりとりのルール。画面にも通信にも依存しない。
  * 同じ状態に同じ手を当てれば必ず同じ結果になるので、オンラインでは手だけを送り合う。
  */
-import { dealable, type Dict, inRange, isEasy, overlap, type Range, stem } from './dict';
+import { dealable, type Dict, inRange, isEasy, linked, type Range } from './dict';
 import { next } from './rng';
 
 export const HAND = 6;
@@ -91,8 +91,7 @@ export function newGame(d: Dict, o: { mode: State['mode']; range: Range; seed: n
   return s;
 }
 
-/** 場の語の、つなぐ形（-ly は除く） */
-export const tailOf = (d: Dict, s: State): string => stem(d.words[s.chain[s.chain.length - 1].w].w);
+export const tailOf = (d: Dict, s: State): string => d.words[s.chain[s.chain.length - 1].w].w;
 
 /** 場が始まりの語を出す。続けやすい語から選ぶ */
 function open(d: Dict, s: State): void {
@@ -120,19 +119,19 @@ function refill(d: Dict, s: State, weight: Weight): void {
   const side = s.sides[s.turn];
   const tail = tailOf(d, s);
   const free = (id: number) => !s.used.includes(id) && !s.sides.some((x) => x.hand.includes(id)) && inRange(d.words[id], s.range);
-  const fits = (id: number) => overlap(tail, d.words[id].w) > 0;
+  const fits = (id: number) => linked(tail, d.words[id].w) > 0;
 
   // どの範囲でも、4 割ほどはやさしい語を配る
   const playable = (): number => {
     const easy = next(s) < 0.4;
     const r = next(s);
-    for (let k = Math.min(r < 0.4 ? 1 : r < 0.78 ? 2 : 4, tail.length - 1); k > 0; k--) {
-      const ids = d.startingWith(tail.slice(-k)).filter((id) => d.words[id].w !== tail && free(id));
+    for (let k = Math.min(r < 0.4 ? 1 : r < 0.78 ? 2 : 8, tail.length - 1); k > 0; k--) {
+      const ids = d.after(tail, k).filter((id) => d.words[id].w !== tail && free(id));
       const soft = easy ? ids.filter((id) => isEasy(d.words[id])) : [];
       if (ids.length) return pick(s, soft.length ? soft : ids, weight);
     }
     // 範囲の中に無ければ、範囲の外からでも配る
-    const any = d.startingWith(tail.slice(-1)).filter((id) => fits(id) && !s.used.includes(id) && !s.sides.some((x) => x.hand.includes(id)) && dealable(d.words[id]));
+    const any = d.after(tail, 1).filter((id) => fits(id) && !s.used.includes(id) && !s.sides.some((x) => x.hand.includes(id)) && dealable(d.words[id]));
     return any.length ? pick(s, any, weight) : -1;
   };
   const anyWord = (): number => {
@@ -154,10 +153,10 @@ function refill(d: Dict, s: State, weight: Weight): void {
   // 逆転札: いちばん深く重なる札を 1 枚。もう手にあれば、それを使う
   s.chance = -1;
   if (s.finale && s.finale[s.turn] === FINALE.chase) {
-    const depth = (id: number) => overlap(tail, d.words[id].w);
-    for (let k = Math.min(4, tail.length - 1); k > 1 && s.chance < 0; k--) {
+    const depth = (id: number) => linked(tail, d.words[id].w);
+    for (let k = Math.min(8, tail.length - 1); k > 1 && s.chance < 0; k--) {
       const held = side.hand.find((id) => depth(id) === k);
-      const ids = held === undefined ? d.startingWith(tail.slice(-k)).filter((id) => d.words[id].w !== tail && depth(id) === k && free(id)) : [];
+      const ids = held === undefined ? d.after(tail, k).filter((id) => d.words[id].w !== tail && depth(id) === k && free(id)) : [];
       if (held !== undefined) s.chance = held;
       else if (ids.length) {
         s.chance = pick(s, ids, weight);
@@ -195,8 +194,8 @@ const boostOf = (s: State): number => s.finale?.[s.turn] ?? 1;
 export const pointsFor = (d: Dict, s: State, id: number, typed: boolean): Points => pointsOf(d, s, d.words[id].w, d.words[id].lv, typed);
 /** 書いている途中の、まだ語になっていないつづりの点も数えられる */
 export function pointsOf(d: Dict, s: State, w: string, lv: string, typed: boolean): Points {
-  const k = overlap(tailOf(d, s), w);
-  const length = Math.max(0, stem(w).length - 4) * 5;
+  const k = linked(tailOf(d, s), w);
+  const length = Math.max(0, w.length - 4) * 5;
   const base = PER_LETTER * k;
   const level = hardness(w, lv);
   const streak = Math.min(s.sides[s.turn].streak, 5) * 5;
@@ -209,7 +208,7 @@ export function check(d: Dict, s: State, text: string): { id: number } | { probl
   const w = d.find(text);
   if (!w) return { problem: 'unknown' };
   if (s.used.includes(w.id)) return { problem: 'used' };
-  if (!overlap(tailOf(d, s), w.w)) return { problem: 'unlinked' };
+  if (!linked(tailOf(d, s), w.w)) return { problem: 'unlinked' };
   return { id: w.id };
 }
 
@@ -221,7 +220,7 @@ export function apply(d: Dict, prev: State, a: Action, weight: Weight = flat): S
   const side = s.sides[by];
   if (a.type === 'play') {
     const w = d.words[a.w];
-    if (!w || s.used.includes(a.w) || !overlap(tailOf(d, s), w.w)) return null;
+    if (!w || s.used.includes(a.w) || !linked(tailOf(d, s), w.w)) return null;
     if (!a.typed && !side.hand.includes(a.w)) return null;
     side.hand = side.hand.filter((x) => x !== a.w);
     if (a.ok) {
@@ -273,12 +272,12 @@ export function cpuAction(d: Dict, s: State, rand: () => number = Math.random): 
   const side = s.sides[s.turn];
   const c = CPU[side.cpu];
   const tail = tailOf(d, s);
-  const cards = side.hand.filter((id) => overlap(tail, d.words[id].w));
+  const cards = side.hand.filter((id) => linked(tail, d.words[id].w));
   if (!cards.length) {
     if (rand() < c.write) {
       // 語を丸ごと重ねるのは反則なので、重なりは語の長さより短くする
       for (let k = Math.min(3, tail.length - 1); k > 0; k--) {
-        const ids = d.startingWith(tail.slice(-k)).filter((id) => !s.used.includes(id) && d.words[id].w !== tail && dealable(d.words[id]));
+        const ids = d.after(tail, k).filter((id) => !s.used.includes(id) && d.words[id].w !== tail && dealable(d.words[id]));
         if (ids.length) return { type: 'play', w: ids[Math.floor(rand() * ids.length)], typed: true, ok: true };
       }
     }

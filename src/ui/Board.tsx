@@ -1,6 +1,6 @@
 /** しりとりの盤。1 人でも、CPU とでも、友達とでも同じものを使う */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { clean, overlap, type Dict } from '../engine/dict';
+import { clean, type Dict, formsOf, linked, skipsLy } from '../engine/dict';
 import { choices } from '../engine/quiz';
 import { check, cpuAction, FINALE, hardness, LIVES, pointsFor, pointsOf, rankOf, roundsLeft, stopBonusFor, tailOf, type Action, type State } from '../engine/shiritori';
 import { sound } from '../ink/sound';
@@ -63,7 +63,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
       const extra = !my ? '' : `${hard ? '・難語' : ''}${len >= 8 ? `・${len}文字` : ''}`;
       // 対局では自分が色、相手が墨。一人書きでは 1 文字の重なりが墨、2 文字から色
       const color = s.mode === 'duel' ? my : k > 1;
-      water.ring(color ? 'color' : 'ink', k, color ? (k - 1) / 3 : n > 2 ? 0.25 + (l.by / n) * 0.75 : 0.45 + k * 0.14);
+      water.ring(color ? 'color' : 'ink', Math.min(k, 5), color ? Math.min(1, (k - 1) / 3) : n > 2 ? 0.25 + (l.by / n) * 0.75 : Math.min(1, 0.45 + k * 0.14));
       sound.drop(k);
       if (my) mark(dict.words[l.link.w].w, true);
       const me0 = s.sides[l.by].score;
@@ -163,11 +163,11 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
   // 札に触れている間と書いている間は、重なる文字に色を差す
   const typing = clean(text);
   const aim = quiz && !quiz.wrong ? dict.words[quiz.id].w : hover >= 0 ? dict.words[hover].w : typing;
-  const aimK = !mine || !aim ? 0 : aim.length > 1 ? overlap(tail, aim) : tail.endsWith(aim) ? 1 : 0;
+  const aimK = !mine || !aim ? 0 : aim.length > 1 ? linked(tail, aim) : tail.endsWith(aim) ? 1 : 0;
   const card = quiz && dict.words[quiz.id];
-  const stuck = !side.hand.some((id) => overlap(tail, dict.words[id].w));
-  const hope = mine && typing.length > 2 && overlap(tail, typing) ? `${typing.length}文字${overlap(tail, typing) > 1 ? `・重ね×${overlap(tail, typing)}` : ''}。書けたら +${pointsOf(dict, s, typing, 'A1', true).total} から` : '';
-  const say = note || problem || hope || (!mine ? `${up.name}が考えている…` : stuck ? 'つながる札がない。書くか、筆を置く' : fin ? `しまい墨。点が${s.finale![me]}倍${s.chance >= 0 ? '、逆転札がある' : ''}` : tail !== dict.words[link.w].w ? `ly は除いて、${tail} からつなぐ` : 'つながる札を選ぶ');
+  const stuck = !side.hand.some((id) => linked(tail, dict.words[id].w));
+  const hope = mine && typing.length > 2 && linked(tail, typing) ? `${typing.length}文字${linked(tail, typing) > 1 ? `・重ね×${linked(tail, typing)}` : ''}。書けたら +${pointsOf(dict, s, typing, 'A1', true).total} から` : '';
+  const say = note || problem || hope || (!mine ? `${up.name}が考えている…` : stuck ? 'つながる札がない。書くか、筆を置く' : fin ? `しまい墨。点が${s.finale![me]}倍${s.chance >= 0 ? '、逆転札がある' : ''}` : formsOf(tail).length > 1 ? `${tail.slice(-1)} からでも、ly を無視して ${formsOf(tail)[1].slice(-1)} からでもいい` : 'つながる札を選ぶ');
   return (
     <main className="game">
       <header className={n > 2 ? 'hud many' : 'hud'}>
@@ -227,7 +227,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
           {link.k > 0 ? dict.words[s.chain[s.chain.length - 2].w].w : ''}
         </p>
         <div key={`w${s.chain.length}`} className="now">
-          <Ink word={dict.words[link.w].w} big head={aimK ? 0 : link.k} tail={aimK} mute={dict.words[link.w].w.length - tail.length} />
+          <Ink word={tail} big head={aimK ? 0 : link.k} tail={aimK} mute={formsOf(tail).length > 1 && (aimK ? skipsLy(tail, aim) : true) ? 2 : 0} />
         </div>
         <p className="ja">{dict.words[link.w].ja}</p>
         <p key={`p${pop?.n ?? 0}`} className={pop?.mine ? 'pop mine' : 'pop'}>
@@ -238,7 +238,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
         {quiz && card ? (
           <>
             <div className="ask">
-              <Ink word={card.w} head={quiz.wrong ? 0 : overlap(tail, card.w)} />
+              <Ink word={card.w} head={quiz.wrong ? 0 : linked(tail, card.w)} />
               <small>{card.pos}</small>
               {!quiz.wrong && <button onClick={() => setQuiz(null)}>選び直す</button>}
             </div>
@@ -271,7 +271,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
             <ul className="hand">
               {side.hand.map((id) => {
                 const w = dict.words[id].w;
-                const k = mine ? overlap(tail, w) : 0;
+                const k = mine ? linked(tail, w) : 0;
                 return (
                   <li key={id}>
                     <button

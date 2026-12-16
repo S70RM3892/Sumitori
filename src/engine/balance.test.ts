@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import raw from '../data/words.json';
-import { Dict, overlap, type RawWord } from './dict';
+import { Dict, linked, type RawWord } from './dict';
 import { next } from './rng';
 import { apply, cpuAction, newGame, pointsFor, tailOf, type Action, type State } from './shiritori';
 
@@ -9,7 +9,7 @@ const d = new Dict(raw as unknown as RawWord[]);
 /** 人のまね: 意味を 8 割あて、点の高い札を好み、詰まったときたまに自分で書く */
 function person(s: State, r: () => number): Action {
   const tail = tailOf(d, s);
-  const cards = s.sides[s.turn].hand.filter((id) => overlap(tail, d.words[id].w));
+  const cards = s.sides[s.turn].hand.filter((id) => linked(tail, d.words[id].w));
   if (!cards.length) {
     const ids = d.startingWith(tail.slice(-1)).filter((id) => !s.used.includes(id) && d.words[id].w !== tail);
     return r() < 0.3 && ids.length ? { type: 'play', w: ids[0], typed: true, ok: true } : { type: 'pass' };
