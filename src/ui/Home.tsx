@@ -61,6 +61,9 @@ export function Home() {
         <button onClick={() => setPrefs({ flow: !prefs.flow })} aria-pressed={prefs.flow}>
           墨 {prefs.flow ? '動く' : '静止'}
         </button>
+        <button onClick={() => setPrefs({ hints: !prefs.hints })} aria-pressed={prefs.hints}>
+          ヒント {prefs.hints ? 'あり' : 'なし'}
+        </button>
       </div>
     </main>
   );

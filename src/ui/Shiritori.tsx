@@ -76,6 +76,7 @@ function Setup({ begin }: { begin: (f: 'cpu' | 'solo') => void }) {
       {foe === 'cpu' && <Choice label="人数" value={prefs.foes} options={[1, 2, 3].map((n) => ({ id: n, name: `${n + 1}人` }))} onChange={(foes) => setPrefs({ foes })} />}
       {foe === 'solo' && <p>相手はいない。{LIVES}回まちがえるまで、どこまでつなげられるか。</p>}
       <Choice label="札の範囲" value={prefs.range} options={RANGES} onChange={(range) => setPrefs({ range })} />
+      <Choice label="ヒント" value={prefs.hints ? 1 : 0} options={[{ id: 1, name: 'あり' }, { id: 0, name: 'なし' }]} onChange={(v) => setPrefs({ hints: v === 1 })} />
       {foe === 'friend' ? (
         <>
           <button className="main wide" onClick={() => void friend(null)}>

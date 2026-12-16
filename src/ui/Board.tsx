@@ -6,7 +6,7 @@ import { check, cpuAction, DEEP, dream, FINALE, hardness, LIVES, pointsFor, poin
 import { sound } from '../ink/sound';
 import { water } from '../ink/water';
 import { save } from '../online/session';
-import { mark, update } from '../store';
+import { mark, update, usePrefs } from '../store';
 import { Count, Example, Eye, Ink, Missed, savePrint } from './parts';
 
 interface Props {
@@ -46,7 +46,8 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
   const foe = s.sides[(me + 1) % n];
   const up = s.sides[s.turn];
 
-  const sleeping = useMemo(() => (mine ? dream(dict, s) : 0), [s.count, mine]);
+  const { hints } = usePrefs();
+  const sleeping = useMemo(() => (mine && hints ? dream(dict, s) : 0), [s.count, mine, hints]);
 
   useEffect(() => {
     water.clear();
@@ -176,8 +177,8 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
   const aimK = !mine || !aim ? 0 : aim.length > 1 ? linked(tail, aim) : tail.endsWith(aim) ? 1 : 0;
   const card = quiz && dict.words[quiz.id];
   const stuck = !side.hand.some((id) => linked(tail, dict.words[id].w));
-  const hope = mine && typing.length > 2 && linked(tail, typing) ? `${typing.length}文字${linked(tail, typing) > 1 ? `・重ね×${linked(tail, typing)}` : ''}。書けたら +${pointsOf(dict, s, typing, 'A1', true).total} から` : '';
-  const say = note || problem || hope || (!mine ? `${up.name}が考えている…` : stuck ? 'つながる札がない。書くか、筆を置く' : fin ? `しまい墨。点が${s.finale![me]}倍${s.chance >= 0 ? '、逆転札がある' : ''}` : sleeping >= DEEP ? `この終わりには、重ね×${sleeping} が眠っている` : formsOf(tail).length > 1 ? `${tail.slice(-1)} からでも、ly を無視して ${formsOf(tail)[1].slice(-1)} からでもいい` : 'つながる札を選ぶ');
+  const hope = hints && mine && typing.length > 2 && linked(tail, typing) ? `${typing.length}文字${linked(tail, typing) > 1 ? `・重ね×${linked(tail, typing)}` : ''}。書けたら +${pointsOf(dict, s, typing, 'A1', true).total} から` : '';
+  const say = note || problem || hope || (!mine ? `${up.name}が考えている…` : stuck ? 'つながる札がない。書くか、筆を置く' : fin ? `しまい墨。点が${s.finale![me]}倍${s.chance >= 0 ? '、逆転札がある' : ''}` : sleeping >= DEEP ? `この終わりには、重ね×${sleeping} が眠っている` : hints && formsOf(tail).length > 1 ? `${tail.slice(-1)} からでも、ly を無視して ${formsOf(tail)[1].slice(-1)} からでもいい` : 'つながる札を選ぶ');
   return (
     <main className="game">
       <header className={n > 2 ? 'hud many' : 'hud'}>

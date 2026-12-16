@@ -21,6 +21,8 @@ export interface Prefs {
   sound: boolean;
   /** 墨をゆらすか。止めると、変わったときだけ描くので軽い */
   flow: boolean;
+  /** 対局中のヒント（大技の予告、ly の案内、書いている途中の点） */
+  hints: boolean;
   range: Range;
   cpu: number;
   /** CPU 戦の相手の数 */
@@ -47,7 +49,7 @@ function read<T extends object>(key: string, base: T): T {
   }
 }
 let rec = read<Records>(RK, EMPTY);
-let pre = read<Prefs>(PK, { sound: true, flow: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches, range: 'niji', cpu: 2, foes: 1, nick: '' });
+let pre = read<Prefs>(PK, { sound: true, flow: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches, hints: true, range: 'niji', cpu: 2, foes: 1, nick: '' });
 const subs = new Set<() => void>();
 export const watch = (f: () => void): (() => void) => {
   subs.add(f);
