@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { clean, overlap, type Dict } from '../engine/dict';
 import { choices } from '../engine/quiz';
-import { check, cpuAction, LIVES, pointsFor, pointsOf, rankOf, roundsLeft, stopBonusFor, tailOf, type Action, type State } from '../engine/shiritori';
+import { check, cpuAction, hardness, LIVES, pointsFor, pointsOf, rankOf, roundsLeft, stopBonusFor, tailOf, type Action, type State } from '../engine/shiritori';
 import { sound } from '../ink/sound';
 import { water } from '../ink/water';
 import { save } from '../online/session';
@@ -57,13 +57,16 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
     const my = l.by === me;
     if (l.kind === 'play') {
       const { k, pts, typed } = l.link;
-      const len = dict.words[l.link.w].w.length;
+      const it = dict.words[l.link.w];
+      const len = it.w.length;
+      const hard = hardness(it.w, it.lv) >= 15;
+      const extra = !my ? '' : `${hard ? '・難語' : ''}${len >= 8 ? `・${len}文字` : ''}`;
       // 対局では自分が色、相手が墨。一人書きでは 1 文字の重なりが墨、2 文字から色
       const color = s.mode === 'duel' ? my : k > 1;
       water.ring(color ? 'color' : 'ink', k, color ? (k - 1) / 3 : n > 2 ? 0.25 + (l.by / n) * 0.75 : 0.45 + k * 0.14);
       sound.drop(k);
       if (my) mark(dict.words[l.link.w].w, true);
-      setPop({ n: s.count, text: `${n > 2 && !my ? `${s.sides[l.by].name}　` : ''}${k}文字重ね${my && len >= 8 ? `・${len}文字の語` : typed ? 'て書いた' : ''}　+${pts}`, mine: my });
+      setPop({ n: s.count, text: `${n > 2 && !my ? `${s.sides[l.by].name}　` : ''}${k}文字重ね${extra || (typed ? 'て書いた' : '')}　+${pts}`, mine: my });
     } else if (l.kind === 'miss') {
       water.ring('water', 1);
       sound.miss();
@@ -150,7 +153,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
   const aimK = !mine || !aim ? 0 : aim.length > 1 ? overlap(tail, aim) : tail.endsWith(aim) ? 1 : 0;
   const card = quiz && dict.words[quiz.id];
   const stuck = !side.hand.some((id) => overlap(tail, dict.words[id].w));
-  const hope = mine && typing.length > 2 && overlap(tail, typing) ? `${typing.length}文字。書けたら +${pointsOf(dict, s, typing, '', true).total}` : '';
+  const hope = mine && typing.length > 2 && overlap(tail, typing) ? `${typing.length}文字。書けたら +${pointsOf(dict, s, typing, 'A1', true).total} から` : '';
   const say = note || problem || hope || (!mine ? `${up.name}が考えている…` : stuck ? 'つながる札がない。書くか、筆を置く' : 'つながる札を選ぶ');
   return (
     <main className="game">

@@ -164,13 +164,15 @@ export interface Points {
   typed: boolean;
   total: number;
 }
+/** 難しさの点。札に無い語（レベルの印が無い語）は B2 と同じに扱う。3 文字までは略語などが多いので付けない */
+export const hardness = (w: string, lv: string): number => (lv[0] === 'C' ? 30 : lv === 'B2' ? 15 : lv === 'B1' ? 5 : lv ? 0 : w.length > 3 ? 15 : 0);
 export const pointsFor = (d: Dict, s: State, id: number, typed: boolean): Points => pointsOf(d, s, d.words[id].w, d.words[id].lv, typed);
 /** 書いている途中の、まだ語になっていないつづりの点も数えられる */
 export function pointsOf(d: Dict, s: State, w: string, lv: string, typed: boolean): Points {
   const k = overlap(tailOf(d, s), w);
   const length = Math.max(0, w.length - 4) * 5;
   const base = BASE[k];
-  const level = lv.startsWith('C') ? 10 : lv === 'B2' ? 5 : 0;
+  const level = hardness(w, lv);
   const streak = Math.min(s.sides[s.turn].streak, 5) * 5;
   return { k, base, level, length, streak, typed, total: (base + level + length + streak) * (typed ? 2 : 1) };
 }

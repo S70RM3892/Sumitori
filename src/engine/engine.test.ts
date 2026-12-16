@@ -223,9 +223,16 @@ test('筆を置くと、ほかの全員に点が入る', () => {
 test('同じ重なりなら、長い語ほど点が高い', () => {
   const s = newGame(d, { mode: 'solo', range: 'all', seed: 3, sides: [{ name: 'a', cpu: 0 }] });
   const c = tailOf(d, s).slice(-1);
-  const at = (n: number, typed = false) => pointsOf(d, s, c + '-'.repeat(n - 1), '', typed).total;
+  const at = (n: number, typed = false) => pointsOf(d, s, c + '-'.repeat(n - 1), 'A1', typed).total;
   expect([3, 4, 5, 10].map((n) => at(n) - at(4))).toEqual([0, 0, 5, 30]);
   expect(at(10, true)).toBe(at(10) * 2);
+});
+test('難しい語ほど点が高い', () => {
+  const s = newGame(d, { mode: 'solo', range: 'all', seed: 3, sides: [{ name: 'a', cpu: 0 }] });
+  const w = tailOf(d, s).slice(-1) + '-----';
+  const at = (lv: string, typed = false) => pointsOf(d, s, w, lv, typed).total;
+  expect(['A1', 'B1', 'B2', 'C1', ''].map((lv) => at(lv) - at('A1'))).toEqual([0, 5, 15, 30, 15]);
+  expect(at('C1', true)).toBe(at('C1') * 2);
 });
 test('全角や空白まじりでも同じ語として認める', () => {
   for (const x of ['otherwise', 'Otherwise ', 'ｏｔｈｅｒｗｉｓｅ', 'other wise']) expect(d.find(x)?.w).toBe('otherwise');
