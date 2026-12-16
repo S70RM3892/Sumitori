@@ -107,7 +107,6 @@ export class Nagashi {
   private colors: NagashiColors;
   private ro?: ResizeObserver;
   private io?: IntersectionObserver;
-  readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   shift: [number, number] = [0, 0];
   zoom = 1;
   /** 水の目: いつもいちばん新しい、中央の水のしずく。新しい輪はこの外側に生まれる */
@@ -120,6 +119,8 @@ export class Nagashi {
     colors: NagashiColors,
     /** 何もしていないときも水面をゆらすか */
     private drift = true,
+    /** 動かさない。輪が増えたときなど、変わったときに 1 回だけ描く */
+    private calm = false,
   ) {
     this.colors = colors;
     this.gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true });
@@ -212,12 +213,23 @@ export class Nagashi {
     this.wake();
   }
 
+  setCalm(v: boolean): void {
+    if (v === this.calm) return;
+    this.calm = v;
+    if (v) {
+      // 広がりかけの輪も、広がりきったところで止める
+      for (const d of this.drops) d.at = -1e9;
+      this.eyeAt = -1e9;
+    }
+    this.wake();
+  }
+
   eye(r: number): void {
     if (r === this.eyeTo) return;
     const now = performance.now();
     this.eyeFrom = this.calm ? r : this.eyeNow(now);
     this.eyeTo = r;
-    this.eyeAt = now;
+    this.eyeAt = this.calm ? -1e9 : now;
     this.wake();
   }
   private eyeNow(now: number): number {
@@ -273,7 +285,7 @@ export class Nagashi {
     if (!gl || !this.visible) return;
     const moving = now - this.eyeAt < GROW_MS || this.drops.some((d) => now - d.at < GROW_MS);
     // 広がっている間は毎回、ゆれているだけのときは 30 回/秒
-    if (moving || now - this.last > 32 || !this.last) {
+    if (this.calm || moving || now - this.last > 32 || !this.last) {
       this.draw(now);
       this.last = now;
     }

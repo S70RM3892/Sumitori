@@ -19,6 +19,8 @@ export interface Records {
 }
 export interface Prefs {
   sound: boolean;
+  /** 墨をゆらすか。止めると、変わったときだけ描くので軽い */
+  flow: boolean;
   range: Range;
   cpu: number;
   /** CPU 戦の相手の数 */
@@ -45,11 +47,11 @@ function read<T extends object>(key: string, base: T): T {
   }
 }
 let rec = read<Records>(RK, EMPTY);
-let pre = read<Prefs>(PK, { sound: true, range: 'niji', cpu: 2, foes: 1, nick: '' });
+let pre = read<Prefs>(PK, { sound: true, flow: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches, range: 'niji', cpu: 2, foes: 1, nick: '' });
 const subs = new Set<() => void>();
-const sub = (f: () => void) => {
+export const watch = (f: () => void): (() => void) => {
   subs.add(f);
-  return () => subs.delete(f);
+  return () => void subs.delete(f);
 };
 function save(key: string, v: unknown): void {
   try {
@@ -61,8 +63,8 @@ function save(key: string, v: unknown): void {
 }
 export const records = () => rec;
 export const prefs = () => pre;
-export const useRecords = () => useSyncExternalStore(sub, records);
-export const usePrefs = () => useSyncExternalStore(sub, prefs);
+export const useRecords = () => useSyncExternalStore(watch, records);
+export const usePrefs = () => useSyncExternalStore(watch, prefs);
 export function setPrefs(p: Partial<Prefs>): void {
   pre = { ...pre, ...p };
   save(PK, pre);

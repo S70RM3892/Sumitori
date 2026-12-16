@@ -1,4 +1,5 @@
 /** 画面の後ろに 1 枚だけある水面。どの画面からもここに墨を落とす */
+import { prefs, watch } from '../store';
 import { Nagashi, type Drop, type NagashiColors } from './nagashi';
 
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -11,10 +12,12 @@ export const palette = (night = dark.matches): NagashiColors => ({
 
 let n: Nagashi | null = null;
 export function mountWater(canvas: HTMLCanvasElement): () => void {
-  n = new Nagashi(canvas, palette());
+  n = new Nagashi(canvas, palette(), true, !prefs().flow);
+  const unwatch = watch(() => n?.setCalm(!prefs().flow));
   const on = () => n?.setColors(palette());
   dark.addEventListener('change', on);
   return () => {
+    unwatch();
     dark.removeEventListener('change', on);
     n?.destroy();
     n = null;
