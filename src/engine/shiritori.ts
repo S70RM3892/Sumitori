@@ -12,6 +12,14 @@ export const ROUNDS = 12;
 export const LIVES = 3;
 /** 相手が筆を置いたときにもらえる点 */
 export const STOP_BONUS = 30;
+/** 人数ごとの巡り。人が多いほど短くして、1 局の長さをそろえる */
+export const roundsFor = (n: number): number => [0, 0, ROUNDS, 8, 6, 5, 4][n] ?? 4;
+/** 筆を置いたとき、ほかの 1 人ずつに入る点 */
+export const stopBonusFor = (n: number): number => Math.max(10, Math.round(STOP_BONUS / (n - 1) / 5) * 5);
+/** 残りの巡り */
+export const roundsLeft = (s: State): number => Math.ceil((roundsFor(s.sides.length) * s.sides.length - s.count) / s.sides.length);
+/** 席の順位（同点は同じ順位） */
+export const rankOf = (s: State, i: number): number => 1 + s.sides.filter((x) => x.score > s.sides[i].score).length;
 const BASE = [0, 10, 30, 60, 100];
 
 export interface Side {
@@ -204,14 +212,14 @@ export function apply(d: Dict, prev: State, a: Action, weight: Weight = flat): S
   } else {
     side.streak = 0;
     if (s.mode === 'solo') s.lives--;
-    else s.sides[1 - by].score += STOP_BONUS;
+    else s.sides.forEach((x, i) => i !== by && (x.score += stopBonusFor(s.sides.length)));
     open(d, s);
     s.last = { kind: 'pass', by, w: s.chain[s.chain.length - 1].w };
   }
   s.count++;
-  s.over = s.mode === 'solo' ? s.lives <= 0 : s.count >= ROUNDS * 2;
+  s.over = s.mode === 'solo' ? s.lives <= 0 : s.count >= roundsFor(s.sides.length) * s.sides.length;
   if (!s.over) {
-    if (s.mode === 'duel') s.turn = 1 - s.turn;
+    if (s.mode === 'duel') s.turn = (s.turn + 1) % s.sides.length;
     refill(d, s, weight);
   }
   return s;

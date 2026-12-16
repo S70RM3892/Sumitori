@@ -102,6 +102,34 @@ dialog::backdrop { background: light-dark(#10151c80, #000000a8); }
 .hud { display: grid; grid-template-columns: auto 1fr auto 1fr; align-items: center; column-gap: 14px; }
 .hud .left { grid-column: 3; font-size: 15px; text-align: center; }
 .hud .lives { grid-column: 4; justify-self: end; display: flex; gap: 8px; }
+/* 3 人以上: 得点を 1 段に並べる */
+.hud.many { grid-template-columns: 1fr auto; row-gap: 2px; }
+.hud.many::before { background: linear-gradient(var(--paper) 86%, transparent); }
+.hud.many .back { justify-self: start; }
+.hud.many .left { grid-column: 2; }
+.seats { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.seats li { display: grid; line-height: 1.25; color: var(--mid); border-bottom: 3px solid transparent; padding-bottom: 3px; }
+.seats span { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seats strong { font-size: clamp(19px, 5.6vw, 28px); line-height: 1.15; }
+.seats .on { color: var(--ink); border-bottom-color: var(--ink); }
+.seats .me.on { border-image: var(--dusk) 1; }
+.rank li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--pale); color: var(--mid); }
+.rank b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank strong { font-size: 20px; }
+.rank .me { color: var(--ink); border-bottom: 3px solid; border-image: var(--dusk) 1; }
+.skip { display: block; margin: 6px auto 0; font-size: 15px; min-height: 44px; }
+/* 部屋 */
+.lobby .code { font-size: calc(var(--eye, 240px) * 0.25); }
+.lobby .pupil { gap: 8px; }
+.roster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+.roster li { display: flex; align-items: center; min-height: 46px; border-bottom: 1px solid var(--pale); gap: 8px; }
+.roster b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roster .away b { color: var(--mid); font-weight: 500; }
+.roster button { background: none; border: 0; font-weight: 500; font-size: 15px; padding: 0 4px; min-height: 44px; text-decoration: underline; text-underline-offset: 5px; }
+.add { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 8px; align-items: center; font-size: 15px; }
+.add button { padding-inline: 4px; }
+.lobby .field { margin-top: 6px; }
+.lobby .field label { align-self: center; flex: none; font-size: 15px; margin-right: 6px; }
 .lives i { width: 18px; height: 18px; border-radius: 50% 50% 50% 50% / 60% 60% 42% 42%; border: 1px solid var(--ink); }
 .lives i.full { background: var(--ink); }
 .who { grid-column: 2; justify-self: start; min-width: 76px; max-width: 100%; display: grid; line-height: 1.2; justify-items: start; color: var(--mid); padding: 4px 0; }

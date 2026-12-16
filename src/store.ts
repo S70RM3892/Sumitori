@@ -21,6 +21,10 @@ export interface Prefs {
   sound: boolean;
   range: Range;
   cpu: number;
+  /** CPU 戦の相手の数 */
+  foes: number;
+  /** ログインしていないとき、友達の部屋で見せる名前 */
+  nick: string;
 }
 const RK = 'sumitori.records.v1';
 const PK = 'sumitori.prefs.v1';
@@ -41,7 +45,7 @@ function read<T extends object>(key: string, base: T): T {
   }
 }
 let rec = read<Records>(RK, EMPTY);
-let pre = read<Prefs>(PK, { sound: true, range: 'niji', cpu: 2 });
+let pre = read<Prefs>(PK, { sound: true, range: 'niji', cpu: 2, foes: 1, nick: '' });
 const subs = new Set<() => void>();
 const sub = (f: () => void) => {
   subs.add(f);

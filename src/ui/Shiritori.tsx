@@ -1,22 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { loadDict } from '../data/load';
 import { RANGES, type Dict } from '../engine/dict';
 import { randomSeed } from '../engine/rng';
 import { apply, LIVES, newGame, type Action, type State } from '../engine/shiritori';
 import { water } from '../ink/water';
-import type { Duel } from '../online/duel';
 import { useSession, weightOf } from '../online/session';
 import { setPrefs, usePrefs } from '../store';
 import { Board } from './Board';
+import { CPUS, HOST_KEY, Online } from './Friends';
 import { Back, Choice, Ink, Loading, useLoad } from './parts';
 
-const CPUS = [
-  { id: 1, name: '淡墨', note: 'やさしい' },
-  { id: 2, name: '中墨', note: 'ふつう' },
-  { id: 3, name: '濃墨', note: '強い' },
-];
 type Foe = 'cpu' | 'solo' | 'friend';
-const HOST_KEY = 'sumitori.host';
 
 export function ShiritoriEntry({ room }: { room?: string }) {
   const { data: dict, error, reload } = useLoad(loadDict);
@@ -40,7 +34,7 @@ function Setup({ begin }: { begin: (f: 'cpu' | 'solo') => void }) {
   const friend = async (join: string | null) => {
     setErr('');
     try {
-      const m = await import('../online/duel');
+      const m = await import('../online/room');
       if (join === null) {
         const made = m.newCode();
         sessionStorage.setItem(HOST_KEY, made);
@@ -75,10 +69,11 @@ function Setup({ begin }: { begin: (f: 'cpu' | 'solo') => void }) {
         options={[
           { id: 'cpu', name: 'CPU' },
           { id: 'solo', name: '一人書き' },
-          { id: 'friend', name: '友達' },
+          { id: 'friend', name: '友達', note: '2〜6人' },
         ]}
       />
       {foe === 'cpu' && <Choice label="強さ" value={prefs.cpu} options={CPUS} onChange={(cpu) => setPrefs({ cpu })} />}
+      {foe === 'cpu' && <Choice label="人数" value={prefs.foes} options={[1, 2, 3].map((n) => ({ id: n, name: `${n + 1}人` }))} onChange={(foes) => setPrefs({ foes })} />}
       {foe === 'solo' && <p>相手はいない。{LIVES}回まちがえるまで、どこまでつなげられるか。</p>}
       <Choice label="札の範囲" value={prefs.range} options={RANGES} onChange={(range) => setPrefs({ range })} />
       {foe === 'friend' ? (
@@ -109,171 +104,10 @@ function Local({ dict, foe, again, quit }: { dict: Dict; foe: 'cpu' | 'solo'; ag
   const weight = useCallback((id: number) => weightOf(dict.words[id]), [dict]);
   const [s, set] = useState<State>(() => {
     const me = { name: account?.name ?? 'あなた', cpu: 0 };
-    const cpu = { name: CPUS[prefs.cpu - 1].name, cpu: prefs.cpu };
-    return newGame(dict, { mode: foe === 'solo' ? 'solo' : 'duel', range: prefs.range, seed: randomSeed(), sides: foe === 'solo' ? [me] : [me, cpu] }, weight);
+    const base = CPUS[prefs.cpu - 1].name;
+    const foes = Array.from({ length: prefs.foes }, (_, i) => ({ name: i ? `${base}${i + 1}` : base, cpu: prefs.cpu }));
+    return newGame(dict, { mode: foe === 'solo' ? 'solo' : 'duel', range: prefs.range, seed: randomSeed(), sides: foe === 'solo' ? [me] : [me, ...foes] }, weight);
   });
   const act = useCallback((a: Action) => set((p) => apply(dict, p, a, weight) ?? p), [dict, weight]);
   return <Board dict={dict} s={s} me={0} act={act} again={again} quit={quit} />;
-}
-
-const quitRoom = () => {
-  location.hash = '/shiritori';
-};
-
-function Online({ dict, code }: { dict: Dict; code: string }) {
-  const prefs = usePrefs();
-  const { account } = useSession();
-  const host = useMemo(() => sessionStorage.getItem(HOST_KEY) === code, [code]);
-  const game = `sumitori.game2.${code}`;
-  const [s, set] = useState<State | null>(() => {
-    try {
-      return JSON.parse(sessionStorage.getItem(game) ?? 'null') as State | null;
-    } catch {
-      return null;
-    }
-  });
-  const cur = useRef<State | null>(s);
-  const net = useRef<Duel | null>(null);
-  const [here, setHere] = useState(true);
-  const [fail, setFail] = useState('');
-  const [wants, setWants] = useState(false);
-  const [asked, setAsked] = useState(false);
-  const name = account?.name ?? (host ? '部屋主' : '客');
-  const put = (x: State) => {
-    cur.current = x;
-    sessionStorage.setItem(game, JSON.stringify(x));
-    set(x);
-  };
-  const fresh = (a: string, b: string) =>
-    newGame(dict, {
-      mode: 'duel',
-      range: prefs.range,
-      seed: randomSeed(),
-      sides: [
-        { name: a, cpu: 0 },
-        { name: b, cpu: 0 },
-      ],
-    });
-  useEffect(() => {
-    let d: Duel | null = null;
-    let off = false;
-    import('../online/duel').then(
-      (m) => {
-        if (off) return;
-        d = net.current = new m.Duel(code, host, name, {
-          onGuest: (guest) => {
-            const x = fresh(name, guest);
-            put(x);
-            return x;
-          },
-          onState: (x) => {
-            const c = cur.current;
-            if (c && !c.over && x.count < c.count) return;
-            setAsked(false);
-            setWants(false);
-            put(x);
-          },
-          onAction: (a) => {
-            const x = cur.current && apply(dict, cur.current, a);
-            if (x) put(x);
-          },
-          current: () => cur.current,
-          onPeer: setHere,
-          onAgain: () => setWants(true),
-          onFail: setFail,
-        });
-      },
-      () => setFail('つながらなかった。通信を確かめて、もう一度。'),
-    );
-    return () => {
-      off = true;
-      d?.close();
-    };
-    // 部屋が変わったときだけつなぎ直す
-  }, [code]);
-  const act = (a: Action) => {
-    const c = cur.current;
-    const x = c && apply(dict, c, a);
-    if (!x) return;
-    put(x);
-    net.current?.act(c.count, a);
-  };
-  // 2 人とも「もう一局」を押したら、部屋主が新しい対局を配る
-  useEffect(() => {
-    if (!host || !asked || !wants || !cur.current) return;
-    setAsked(false);
-    setWants(false);
-    put(fresh(cur.current.sides[0].name, cur.current.sides[1].name));
-    net.current?.sendState();
-  }, [host, asked, wants]);
-
-  if (!s) return <Waiting code={code} host={host} fail={fail} />;
-  return (
-    <Board
-      key={s.chain[0].w}
-      dict={dict}
-      s={s}
-      me={host ? 0 : 1}
-      act={act}
-      note={!here ? '相手の通信が切れている。戻るのを待っている…' : wants ? '相手がもう一局を望んでいる' : ''}
-      again={() => {
-        setAsked(true);
-        net.current?.again();
-      }}
-      asked={asked}
-      quit={quitRoom}
-    />
-  );
-}
-
-function Waiting({ code, host, fail }: { code: string; host: boolean; fail: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    water.clear();
-    water.center(innerWidth / 2, innerHeight / 2);
-    water.eyePx(Math.min(innerWidth * 0.43, 220));
-    // 待つ間、輪がゆっくり増えていく
-    let n = 0;
-    const drop = () => {
-      water.ring(n % 3 === 2 ? 'color' : n % 3 ? 'water' : 'ink', 1 + (n % 2), (n % 9) / 9);
-      if (++n >= 12) clearInterval(t);
-    };
-    const t = setInterval(drop, 3500);
-    drop();
-    return () => {
-      clearInterval(t);
-      water.eyePx(0);
-    };
-  }, []);
-  const invite = async () => {
-    const url = location.href;
-    try {
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ url, title: '墨しりとり' });
-      else {
-        await navigator.clipboard.writeText(url);
-        setCopied(true);
-      }
-    } catch {
-      // 共有をやめたとき
-    }
-  };
-  return (
-    <main className="game">
-      <Back to="shiritori" />
-      <div className="wait">
-        {fail ? (
-          <p>{fail}</p>
-        ) : host ? (
-          <>
-            <p>この番号を友達に伝える</p>
-            <strong className="code">{code}</strong>
-            <button onClick={() => void invite()}>{copied ? 'リンクを写した' : '招待のリンクを送る'}</button>
-            <p>友達が入ると、すぐに始まる。</p>
-          </>
-        ) : (
-          <p>部屋 {code} に入っている…</p>
-        )}
-      </div>
-    </main>
-  );
 }

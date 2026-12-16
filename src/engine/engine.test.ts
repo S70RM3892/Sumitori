@@ -6,7 +6,7 @@ import { Dict, inRange, overlap, type RawWord } from './dict';
 import { choices } from './quiz';
 import { next } from './rng';
 import { makeRoots, type RawRoot } from './roots';
-import { apply, check, cpuAction, HAND, newGame, ROUNDS, STOP_BONUS, tailOf, type Action, type State } from './shiritori';
+import { apply, check, cpuAction, HAND, newGame, rankOf, ROUNDS, roundsFor, STOP_BONUS, tailOf, type Action, type State } from './shiritori';
 
 const d = new Dict(raw as unknown as RawWord[], (wideRaw as string[])[0]);
 const seeded = (seed: number) => {
@@ -195,4 +195,27 @@ test('4 択に正解が 2 つ並ばない', () => {
     expect(new Set(c).size).toBe(4);
     expect(c.filter((x) => bits(x).some((y) => bits(d.words[i].ja).includes(y))).length).toBe(1);
   }
+});
+
+test('3〜6 人でも順に回り、全員が同じ回数だけ打って終わる', () => {
+  for (let n = 3; n <= 6; n++) {
+    for (let g = 0; g < 25; g++) {
+      const r = seeded(g * 10 + n);
+      let s = newGame(d, { mode: 'duel', range: 'niji', seed: g, sides: Array.from({ length: n }, (_, i) => ({ name: `${i}`, cpu: 1 + (i % 3) })) });
+      const turns = Array(n).fill(0) as number[];
+      while (!s.over) {
+        expect(s.turn).toBe(s.count % n);
+        turns[s.turn]++;
+        s = apply(d, s, cpuAction(d, s, r))!;
+        expect(s).not.toBeNull();
+        if (!s.over) expect(s.sides.every((x) => x.hand.length === HAND)).toBe(true);
+      }
+      expect(turns).toEqual(Array(n).fill(roundsFor(n)));
+    }
+  }
+});
+test('筆を置くと、ほかの全員に点が入る', () => {
+  const s = apply(d, newGame(d, { mode: 'duel', range: 'niji', seed: 1, sides: ['a', 'b', 'c', 'd'].map((name) => ({ name, cpu: 0 })) }), { type: 'pass' })!;
+  expect(s.sides.map((x) => x.score)).toEqual([0, 10, 10, 10]);
+  expect([0, 1, 2, 3].map((i) => rankOf(s, i))).toEqual([4, 1, 1, 1]);
 });
