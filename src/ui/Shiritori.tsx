@@ -67,7 +67,7 @@ function Setup({ begin }: { begin: (f: 'cpu' | 'solo') => void }) {
         <i aria-hidden="true" />
         <Ink word="essential" head={3} />
       </p>
-      <p>前の語の終わりに、次の語の頭を重ねる。重ねた文字が多いほど点が高い。札を出すには、その意味を当てること。自分でつづりを書けば、点は2倍になる。</p>
+      <p>前の語の終わりに、次の語の頭を重ねる。重ねた文字が多いほど点が高い。札を出すには、その意味を当てること。札に無い語でも、自分でつづりを書けば出せて、点は2倍になる。</p>
       <Choice<Foe>
         label="相手"
         value={foe}
@@ -124,7 +124,7 @@ function Online({ dict, code }: { dict: Dict; code: string }) {
   const prefs = usePrefs();
   const { account } = useSession();
   const host = useMemo(() => sessionStorage.getItem(HOST_KEY) === code, [code]);
-  const game = `sumitori.game.${code}`;
+  const game = `sumitori.game2.${code}`;
   const [s, set] = useState<State | null>(() => {
     try {
       return JSON.parse(sessionStorage.getItem(game) ?? 'null') as State | null;

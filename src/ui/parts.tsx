@@ -53,14 +53,22 @@ export function Sentence({ text }: { text: string }) {
 
 export function Example({ word }: { word: string }) {
   const [e, set] = useState<{ en: string; ja: string } | null>(null);
+  // 基本語には例文がない
+  const [none, setNone] = useState(false);
   useEffect(() => {
     let on = true;
     set(null);
-    void example(word).then((x) => on && set(x));
+    setNone(false);
+    void example(word).then((x) => {
+      if (!on) return;
+      set(x);
+      setNone(!x);
+    });
     return () => {
       on = false;
     };
   }, [word]);
+  if (none) return null;
   return (
     <p className="example">
       {e && (

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import raw from '../data/words.json';
+import wideRaw from '../data/wide.json';
 import rootsRaw from '../data/roots.json';
 import { Dict, inRange, overlap, type RawWord } from './dict';
 import { choices } from './quiz';
@@ -7,7 +8,7 @@ import { next } from './rng';
 import { makeRoots, type RawRoot } from './roots';
 import { apply, check, cpuAction, HAND, newGame, ROUNDS, STOP_BONUS, tailOf, type Action, type State } from './shiritori';
 
-const d = new Dict(raw as unknown as RawWord[]);
+const d = new Dict(raw as unknown as RawWord[], (wideRaw as string[])[0]);
 const seeded = (seed: number) => {
   const s = { rng: seed };
   return () => next(s);
@@ -165,4 +166,33 @@ test('別の人がログインしたら前の人の記録は混ざらない。�
   expect(records().miss.cat?.n).toBe(1);
   claim('b');
   expect(records().miss).toEqual({});
+});
+
+test('基本語が札に出て、辞書の語は自分で書ける', () => {
+  for (const w of ['grind', 'growth', 'grow', 'dog', 'water', 'eat', 'apple', 'tree']) expect(d.find(w)!.id, w).toBeLessThan(d.core);
+  for (const w of ['go', 'growler', 'aardvark', 'teaspoon']) expect(d.find(w), w).toBeDefined();
+  let easy = 0;
+  let all = 0;
+  for (let g = 0; g < 300; g++) {
+    for (const range of ['kihon', 'niji'] as const) {
+      const s = newGame(d, { mode: 'duel', range, seed: g, sides: [{ name: 'a', cpu: 0 }, { name: 'b', cpu: 0 }] });
+      const hand = s.sides.flatMap((x) => x.hand);
+      expect(hand.every((id) => id < d.core)).toBe(true);
+      const n = hand.filter((id) => d.words[id].lv[0] === 'A').length;
+      if (range === 'kihon') expect(n).toBe(hand.length);
+      else {
+        easy += n;
+        all += hand.length;
+      }
+    }
+  }
+  expect(easy / all).toBeGreaterThan(0.4);
+});
+test('4 択に正解が 2 つ並ばない', () => {
+  const bits = (x: string) => x.replace(/（[^）]*）|〈[^〉]*〉/g, '').split('、');
+  for (let i = 0; i < d.core; i += 3) {
+    const c = choices(d, d.words[i], seeded(i));
+    expect(new Set(c).size).toBe(4);
+    expect(c.filter((x) => bits(x).some((y) => bits(d.words[i].ja).includes(y))).length).toBe(1);
+  }
 });

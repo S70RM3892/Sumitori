@@ -18,12 +18,15 @@ export function overlap(a: string, b: string): number {
 }
 
 export class Dict {
+  /** 前半 core 語が札や CPU の手に使う語。その後ろは、自分で書いたときだけ認める語 */
   readonly words: Word[];
+  readonly core: number;
   private byWord = new Map<string, number>();
   private byPrefix = new Map<string, number[]>();
 
-  constructor(raw: RawWord[]) {
+  constructor(raw: RawWord[], wide = '') {
     this.words = raw.map(([w, pos, lv, ja, others, cores], id) => ({ id, w, pos, lv, ja, others, cores }));
+    this.core = this.words.length;
     for (const x of this.words) {
       this.byWord.set(x.w, x.id);
       for (let k = 1; k <= Math.min(MAX_OVERLAP, x.w.length - 1); k++) {
@@ -32,6 +35,11 @@ export class Dict {
         if (list) list.push(x.id);
         else this.byPrefix.set(p, [x.id]);
       }
+    }
+    for (const line of wide ? wide.split('\n') : []) {
+      const [w, ja] = line.split('\t');
+      this.byWord.set(w, this.words.length);
+      this.words.push({ id: this.words.length, w, pos: '', lv: '', ja, others: [], cores: [] });
     }
   }
 
@@ -49,8 +57,9 @@ export class Dict {
 }
 
 /** 範囲。配られる札だけに効き、自分で書く語はどの語でもよい */
-export type Range = 'kyote' | 'niji' | 'all';
+export type Range = 'kihon' | 'kyote' | 'niji' | 'all';
 export const RANGES: { id: Range; name: string }[] = [
+  { id: 'kihon', name: '基本' },
   { id: 'kyote', name: '共テまで' },
   { id: 'niji', name: '二次まで' },
   { id: 'all', name: 'すべて' },
@@ -58,8 +67,11 @@ export const RANGES: { id: Range; name: string }[] = [
 /** 遊びの札や CPU の手には出さない語（自分で書くのはかまわない） */
 const GRAVE = /suicid|^rap(e|ed|ist)$|murder|genocid|massacre|slaughter|abus|molest|terroris|holocaust|lynch|tortur|corpse|miscarr|abort|cancer|funeral|bereave|slave|^sex/;
 export const dealable = (w: Word) => !GRAVE.test(w.w);
+/** 中学までに出会うような、やさしい語 */
+export const isEasy = (w: Word) => w.lv[0] === 'A';
 export function inRange(w: Word, r: Range): boolean {
   if (!dealable(w)) return false;
   if (r === 'all') return true;
+  if (r === 'kihon') return isEasy(w);
   return r === 'kyote' ? /^(A|B1)/.test(w.lv) : /^(A|B)/.test(w.lv);
 }

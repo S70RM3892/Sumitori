@@ -115,7 +115,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false 
     if (!mine || !t) return;
     const r = check(dict, s, t);
     if ('problem' in r) {
-      setProblem({ unknown: `「${t}」は単語道場にない語`, used: `「${t}」はもう出た語`, unlinked: `「${t}」は ${tail} の終わりと重ならない` }[r.problem]);
+      setProblem({ unknown: `「${t}」は辞書にない。複数形や変化形は使えない`, used: `「${t}」はもう出た語`, unlinked: `「${t}」は ${tail} の終わりと重ならない` }[r.problem]);
       return;
     }
     setText('');

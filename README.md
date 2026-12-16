@@ -37,8 +37,11 @@ npm run deploy   # dist/ を gh-pages ブランチに置く
 
 `src/data/` と `public/data/` は、単語道場の `builtin.json` と語源のテキストから作ったものです。道場の単語が増えたら作り直します。
 
+- 道場に無い基本語（dog、water、grind など）は `data/basic.txt` に訳を書いて足しています。
+- 自分で書くときは、英和辞書 [EJDict-hand](https://github.com/kujirahand/EJDict)（CC0）にある語も使えます。
+
 ```sh
-npm run data -- <builtin.json> <語源の txt があるフォルダ>
+npm run data -- <builtin.json> <語源の txt があるフォルダ> <EJDict の src フォルダ>
 ```
 
 ## 使っているもの

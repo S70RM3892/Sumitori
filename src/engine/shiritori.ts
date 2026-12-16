@@ -2,7 +2,7 @@
  * しりとりのルール。画面にも通信にも依存しない。
  * 同じ状態に同じ手を当てれば必ず同じ結果になるので、オンラインでは手だけを送り合う。
  */
-import { dealable, inRange, overlap, type Dict, type Range } from './dict';
+import { dealable, inRange, isEasy, overlap, type Dict, type Range } from './dict';
 import { next } from './rng';
 
 export const HAND = 6;
@@ -81,7 +81,7 @@ export const tailOf = (d: Dict, s: State): string => d.words[s.chain[s.chain.len
 /** 場が始まりの語を出す。続けやすい語から選ぶ */
 function open(d: Dict, s: State): void {
   for (let i = 0; ; i++) {
-    const w = d.words[Math.floor(next(s) * d.words.length)];
+    const w = d.words[Math.floor(next(s) * d.core)];
     const easy = w.w.length >= 5 && w.w.length <= 9 && !d.isDry(w.w) && d.startingWith(w.w.slice(-2)).length >= 5;
     if (s.used.includes(w.id) || (i < 400 && !(easy && inRange(w, 'kyote')))) continue;
     s.chain.push({ w: w.id, by: -1, k: 0, pts: 0, typed: false });
@@ -108,18 +108,22 @@ function refill(d: Dict, s: State, weight: Weight): void {
   const dry = d.isDry(tail);
   const need = dry ? (next(s) < 0.5 ? 1 : 0) : PLAYABLE;
 
+  // どの範囲でも、4 割ほどはやさしい語を配る
   const playable = (): number => {
+    const easy = next(s) < 0.4;
     const r = next(s);
     for (let k = r < 0.4 ? 1 : r < 0.78 ? 2 : 4; k > 0; k--) {
       const ids = d.startingWith(tail.slice(-k)).filter((id) => d.words[id].w !== tail && free(id));
-      if (ids.length) return pick(s, ids, weight);
+      const soft = easy ? ids.filter((id) => isEasy(d.words[id])) : [];
+      if (ids.length) return pick(s, soft.length ? soft : ids, weight);
     }
     return -1;
   };
   const anyWord = (): number => {
-    for (let i = 0; i < 300; i++) {
-      const id = Math.floor(next(s) * d.words.length);
-      if (free(id)) return id;
+    const easy = next(s) < 0.4;
+    for (let i = 0; i < 400; i++) {
+      const id = Math.floor(next(s) * d.core);
+      if (free(id) && (!easy || i > 100 || isEasy(d.words[id]))) return id;
     }
     return -1;
   };

@@ -9,7 +9,7 @@ export function choices(d: Dict, w: Word, rand: () => number = Math.random): str
   const out: string[] = [];
   const rank = (lv: string) => ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].indexOf(lv);
   for (let i = 0; out.length < 3 && i < 4000; i++) {
-    const c = d.words[Math.floor(rand() * d.words.length)];
+    const c = d.words[Math.floor(rand() * d.core)];
     if (c.id === w.id || (i < 2000 && (c.pos !== w.pos || Math.abs(rank(c.lv) - rank(w.lv)) > 1))) continue;
     if (c.cores.some((x) => cores.has(x)) || bits(c.ja).some((x) => own.has(x))) continue;
     if (out.some((x) => x === c.ja || bits(x).some((y) => bits(c.ja).includes(y)))) continue;

@@ -5,7 +5,7 @@ import version from './version.json';
 
 let dict: Promise<Dict> | null = null;
 export const loadDict = (): Promise<Dict> =>
-  (dict ??= import('./words.json').then((m) => new Dict(m.default as unknown as RawWord[])).catch((e) => {
+  (dict ??= Promise.all([import('./words.json'), import('./wide.json')]).then(([m, x]) => new Dict(m.default as unknown as RawWord[], (x.default as string[])[0])).catch((e) => {
     dict = null;
     throw e;
   }));

@@ -44,7 +44,7 @@ export class Duel {
     private h: Handlers,
   ) {
     // ページを読み直しても同じ席に戻れるよう、自分と相手の番号をこのタブに残す
-    this.seat = `sumitori.seat.${code}`;
+    this.seat = `sumitori.seat2.${code}`;
     try {
       const old = JSON.parse(sessionStorage.getItem(this.seat) ?? 'null') as { me: string; peer: string | null } | null;
       if (old?.me) this.me = old.me;
@@ -53,7 +53,7 @@ export class Duel {
       // 残っていないときは新しい席
     }
     this.keep(this.peer);
-    this.ch = client().channel(`sumitori-${code}`, { config: { broadcast: { self: false, ack: false }, presence: { key: this.me } } });
+    this.ch = client().channel(`sumitori2-${code}`, { config: { broadcast: { self: false, ack: false }, presence: { key: this.me } } });
     this.ch.on('broadcast', { event: 'm' }, ({ payload }) => this.receive(payload as Msg));
     this.ch.on('presence', { event: 'sync' }, () => {
       if (this.peer) this.h.onPeer(this.peer in this.ch.presenceState());

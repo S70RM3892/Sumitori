@@ -1,16 +1,18 @@
 // 単語道場（Kioxia）のデータから、このゲーム用の軽いデータを作る。
-//   npm run data -- <builtin.json> <語源博物館の txt があるフォルダ>
+//   npm run data -- <builtin.json> <語源博物館の txt があるフォルダ> <EJDict-hand の src フォルダ>
 // 出力:
 //   src/data/words.json         しりとり用: [見出し語, 品詞, レベル, 意味, 同じ語の別の意味, 概念ラベル]
+//                               （道場に無い基本語は data/basic.txt から足す）
+//   src/data/wide.json          自分で書くときだけ使える語と短い訳（EJDict-hand、CC0）
 //   src/data/roots.json         根組み用: 語と部分
 //   public/data/ex-<a..z>.json  語 → [例文, 和訳]（その語を見せるときだけ読む）
 //   public/data/shin-<n>.json   真贋用の問題（1 局に 2 束だけ読む）
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const [builtin, museumDir] = process.argv.slice(2);
-if (!builtin || !museumDir) {
-  console.error('usage: npm run data -- <builtin.json> <museum dir>');
+const [builtin, museumDir, ejDir] = process.argv.slice(2);
+if (!builtin || !museumDir || !ejDir) {
+  console.error('usage: npm run data -- <builtin.json> <museum dir> <EJDict src dir>');
   process.exit(1);
 }
 const { version, words } = JSON.parse(readFileSync(builtin, 'utf8'));
@@ -30,6 +32,48 @@ for (const w of single) {
   list.push([w.headword, POS[s.pos ?? w.pos] ?? '他', w.level, s.meaning, w.senses.slice(1).map((x) => x.meaning), [...new Set(w.senses.flatMap((x) => x.core ?? []))]]);
   (examples[w.headword[0]] ??= {})[w.headword] = [s.exampleEn, s.exampleJa];
 }
+// 道場は受験用なので、dog や water のような基本語をここで足す
+let sect = null;
+for (const line of readFileSync('data/basic.txt', 'utf8').split(/\r?\n/)) {
+  const h = line.match(/^\[(.) (..)\]$/);
+  if (h) sect = h;
+  else if (sect && line.includes('=')) {
+    for (const item of line.split('|')) {
+      const [w, ja] = item.split('=');
+      if (!/^[a-z]{2,14}$/.test(w) || !ja) throw new Error(`basic.txt: ${item}`);
+      if (seen.has(w)) continue;
+      seen.add(w);
+      list.push([w, sect[1], sect[2], ja, [], []]);
+    }
+  }
+}
+// 自分で書ける語: 英和辞書にある小文字 1 語の見出し
+const gloss = (text) => {
+  for (const sense of text.split(' / ')) {
+    if (/《[^》]*(差別|卑|略|接頭|接尾|固)[^》]*》/.test(sense)) continue;
+    const bare = sense.replace(/《[^》]*》|[『』]/g, '').trim();
+    // 「〈人〉をがっかりさせる」は「〜をがっかりさせる」に
+    const head = /^(〈[^〉]*〉|\([^()]*\)|\[[^\]]*\])+(を|に|の|が|と|で|から)/.test(bare) ? '〜' : '';
+    const t = bare.replace(/\([^()]*\)|\[[^\]]*\]|〈[^〉]*〉/g, '').replace(/^[\s,;:]+/, '').replace(/…/g, '〜').trim();
+    const ref = t.match(/^=\s*([a-zA-Z' -]+)/);
+    if (ref) return `${ref[1].trim()} と同じ`;
+    const ja = head + t.split(/[,;:]/).map((x) => x.trim()).filter(Boolean).slice(0, 2).join('、');
+    if (ja && /[ぁ-んァ-ヶ一-龠]/.test(ja)) return ja.length > 26 ? `${ja.slice(0, 25)}…` : ja;
+  }
+  return '';
+};
+const VULGAR = /fuck|shit|cunt|nigg|faggot|^(cock|cocksucker|twat|whore|slut|wank|wanker|dyke|spic|chink|kike|wop|coon)$/;
+const wide = new Map();
+for (const c of 'abcdefghijklmnopqrstuvwxyz') {
+  for (const line of readFileSync(join(ejDir, `${c}.txt`), 'utf8').split(/\r?\n/)) {
+    const i = line.indexOf('\t');
+    if (i < 0) continue;
+    const ja = gloss(line.slice(i + 1));
+    if (!ja) continue;
+    for (const w of line.slice(0, i).split(',').map((x) => x.trim())) if (/^[a-z]{2,18}$/.test(w) && !seen.has(w) && !wide.has(w) && !VULGAR.test(w)) wide.set(w, ja);
+  }
+}
+writeFileSync('src/data/wide.json', JSON.stringify([[...wide].map((x) => x.join('\t')).join('\n')]));
 list.sort((a, b) => (a[0] < b[0] ? -1 : 1));
 mkdirSync('src/data', { recursive: true });
 rmSync('public/data', { recursive: true, force: true });
@@ -71,4 +115,4 @@ for (const [file, room] of [['1-prefix.txt', 0], ['2-root.txt', 1], ['3-suffix.t
 }
 writeFileSync('src/data/roots.json', JSON.stringify([...roots.values()]));
 writeFileSync('src/data/version.json', JSON.stringify({ kioxia: version, words: list.length, shin: shin.length, shards: SHARDS, roots: roots.size }));
-console.log({ version, words: list.length, shin: shin.length, roots: roots.size });
+console.log({ version, words: list.length, wide: wide.size, shin: shin.length, roots: roots.size });
