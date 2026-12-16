@@ -4,11 +4,14 @@
  */
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import type { Action, State } from '../engine/shiritori';
+import version from '../data/version.json';
 import { client } from './client';
 
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const newCode = () => [...crypto.getRandomValues(new Uint8Array(5))].map((b) => ABC[b % ABC.length]).join('');
 export const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+/** 語の番号で手を送るので、語のデータが同じ版どうしだけをつなぐ */
+const EDITION = `4.${version.words}.${version.wide}`;
 export const MAX_PLAYERS = 6;
 /** これだけ通信が切れたら、代わりの CPU が打つ */
 const AWAY_MS = 30_000;
@@ -76,15 +79,15 @@ export class Room {
     private h: Handlers,
   ) {
     // ページを読み直しても同じ席に戻れるよう、自分の番号（部屋主は部屋ごと）をこのタブに残す
-    const idKey = `sumitori.seat3.${code}`;
-    this.key = `sumitori.room3.${code}`;
+    const idKey = `sumitori.seat.${EDITION}.${code}`;
+    this.key = `sumitori.room.${EDITION}.${code}`;
     this.me = load<string>(idKey) ?? crypto.randomUUID();
     sessionStorage.setItem(idKey, JSON.stringify(this.me));
     if (host) {
       this.r = load<RoomState>(this.key) ?? { rev: 0, host: this.me, members: [{ id: this.me, name, here: true }], cpus: [], seats: [], game: null, gameNo: 0, ready: [] };
       queueMicrotask(() => !this.closed && this.r && h.onRoom(this.r));
     }
-    this.ch = client().channel(`sumitori3-${code}`, { config: { broadcast: { self: false, ack: false }, presence: { key: this.me } } });
+    this.ch = client().channel(`sumitori${EDITION}-${code}`, { config: { broadcast: { self: false, ack: false }, presence: { key: this.me } } });
     this.ch.on('broadcast', { event: 'm' }, ({ payload }) => this.receive(payload as Msg));
     this.ch.on('presence', { event: 'sync' }, () => {});
     this.ch.subscribe((status) => {

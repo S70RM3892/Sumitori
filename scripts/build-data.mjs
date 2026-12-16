@@ -50,19 +50,22 @@ for (const line of readFileSync('data/basic.txt', 'utf8').split(/\r?\n/)) {
 // 自分で書ける語: 英和辞書にある小文字 1 語の見出し
 const gloss = (text) => {
   for (const sense of text.split(' / ')) {
-    if (/《[^》]*(差別|卑|略|接頭|接尾|固)[^》]*》/.test(sense)) continue;
+    // 頭の印だけを見る。途中の「（《略》kg）」などは語そのものの印ではない
+    if (/(差別|卑|略|接頭|接尾|固)/.test(sense.match(/^(\s*《[^》]*》)*/)[0])) continue;
     const bare = sense.replace(/《[^》]*》|[『』]/g, '').trim();
     // 「〈人〉をがっかりさせる」は「〜をがっかりさせる」に
     const head = /^(〈[^〉]*〉|\([^()]*\)|\[[^\]]*\])+(を|に|の|が|と|で|から)/.test(bare) ? '〜' : '';
     const t = bare.replace(/\([^()]*\)|\[[^\]]*\]|〈[^〉]*〉/g, '').replace(/^[\s,;:]+/, '').replace(/…/g, '〜').trim();
-    const ref = t.match(/^=\s*([a-zA-Z' -]+)/);
+    const ref = t.match(/^=\s*([a-zA-Z' -]+)/) ?? t.match(/^([a-z]{4,})\s*\d?$/);
     if (ref) return `${ref[1].trim()} と同じ`;
     const ja = head + t.split(/[,;:]/).map((x) => x.trim()).filter(Boolean).slice(0, 2).join('、');
     if (ja && /[ぁ-んァ-ヶ一-龠]/.test(ja)) return ja.length > 26 ? `${ja.slice(0, 25)}…` : ja;
   }
   return '';
 };
-const VULGAR = /fuck|shit|cunt|nigg|faggot|^(cock|cocksucker|twat|whore|slut|wank|wanker|dyke|spic|chink|kike|wop|coon)$/;
+const VULGAR = /fuck|(?<!mi)shit|cunt|^nigg(er|a)|faggot|^(cock|cocksucker|twat|whore|slut|wank|wanker|dyke|spic|chink|kike|wop|coon)$/;
+// 略記として載っているだけの見出し
+const ABBR = new Set(['dm', 'lb', 'qq', 'dup', 'fem', 'ult']);
 const wide = new Map();
 for (const c of 'abcdefghijklmnopqrstuvwxyz') {
   for (const line of readFileSync(join(ejDir, `${c}.txt`), 'utf8').split(/\r?\n/)) {
@@ -70,7 +73,7 @@ for (const c of 'abcdefghijklmnopqrstuvwxyz') {
     if (i < 0) continue;
     const ja = gloss(line.slice(i + 1));
     if (!ja) continue;
-    for (const w of line.slice(0, i).split(',').map((x) => x.trim())) if (/^[a-z]{2,18}$/.test(w) && !seen.has(w) && !wide.has(w) && !VULGAR.test(w)) wide.set(w, ja);
+    for (const w of line.slice(0, i).split(',').map((x) => x.trim())) if (/^[a-z]{2,18}$/.test(w) && !seen.has(w) && !wide.has(w) && !VULGAR.test(w) && !ABBR.has(w)) wide.set(w, ja);
   }
 }
 writeFileSync('src/data/wide.json', JSON.stringify([[...wide].map((x) => x.join('\t')).join('\n')]));
@@ -114,5 +117,5 @@ for (const [file, room] of [['1-prefix.txt', 0], ['2-root.txt', 1], ['3-suffix.t
   }
 }
 writeFileSync('src/data/roots.json', JSON.stringify([...roots.values()]));
-writeFileSync('src/data/version.json', JSON.stringify({ kioxia: version, words: list.length, shin: shin.length, shards: SHARDS, roots: roots.size }));
+writeFileSync('src/data/version.json', JSON.stringify({ kioxia: version, words: list.length, shin: shin.length, shards: SHARDS, wide: wide.size, roots: roots.size }));
 console.log({ version, words: list.length, wide: wide.size, shin: shin.length, roots: roots.size });

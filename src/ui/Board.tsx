@@ -1,6 +1,6 @@
 /** しりとりの盤。1 人でも、CPU とでも、友達とでも同じものを使う */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { overlap, type Dict } from '../engine/dict';
+import { clean, overlap, type Dict } from '../engine/dict';
 import { choices } from '../engine/quiz';
 import { check, cpuAction, LIVES, pointsFor, rankOf, roundsLeft, stopBonusFor, tailOf, type Action, type State } from '../engine/shiritori';
 import { sound } from '../ink/sound';
@@ -125,8 +125,12 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
   };
   const write = (e: FormEvent) => {
     e.preventDefault();
-    const t = text.trim();
+    const t = clean(text);
     if (!mine || !t) return;
+    if (/[ぁ-んァ-ヶー一-龠]/.test(t)) {
+      setProblem('キーボードを英字に切り替えて書く');
+      return;
+    }
     const r = check(dict, s, t);
     if ('problem' in r) {
       setProblem({ unknown: `「${t}」は辞書にない。複数形や変化形は使えない`, used: `「${t}」はもう出た語`, unlinked: `「${t}」は ${tail} の終わりと重ならない` }[r.problem]);
@@ -140,7 +144,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
   if (s.over && !quiz) return <Result dict={dict} s={s} me={me} again={again} asked={asked} note={note} quit={quit} online={online} />;
 
   // 札に触れている間と書いている間は、重なる文字に色を差す
-  const typing = text.trim().toLowerCase();
+  const typing = clean(text);
   const aim = quiz && !quiz.wrong ? dict.words[quiz.id].w : hover >= 0 ? dict.words[hover].w : typing;
   const aimK = !mine || !aim ? 0 : aim.length > 1 ? overlap(tail, aim) : tail.endsWith(aim) ? 1 : 0;
   const card = quiz && dict.words[quiz.id];

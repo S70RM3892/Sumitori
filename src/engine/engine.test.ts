@@ -219,3 +219,7 @@ test('筆を置くと、ほかの全員に点が入る', () => {
   expect(s.sides.map((x) => x.score)).toEqual([0, 10, 10, 10]);
   expect([0, 1, 2, 3].map((i) => rankOf(s, i))).toEqual([4, 1, 1, 1]);
 });
+
+test('全角や空白まじりでも同じ語として認める', () => {
+  for (const x of ['otherwise', 'Otherwise ', 'ｏｔｈｅｒｗｉｓｅ', 'other wise']) expect(d.find(x)?.w).toBe('otherwise');
+});
