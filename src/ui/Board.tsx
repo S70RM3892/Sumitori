@@ -66,7 +66,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
       water.ring(color ? 'color' : 'ink', k, color ? (k - 1) / 3 : n > 2 ? 0.25 + (l.by / n) * 0.75 : 0.45 + k * 0.14);
       sound.drop(k);
       if (my) mark(dict.words[l.link.w].w, true);
-      setPop({ n: s.count, text: `${n > 2 && !my ? `${s.sides[l.by].name}　` : ''}${k}文字重ね${k > 1 ? `×${k}` : ''}${extra || (typed ? '・手書き' : '')}　+${pts}`, mine: my });
+      setPop({ n: s.count, text: `${n > 2 && !my ? `${s.sides[l.by].name}　` : ''}${k > 1 ? `重ね×${k}` : '1文字重ね'}${extra || (typed ? '・手書き' : '')}　+${pts}`, mine: my });
     } else if (l.kind === 'miss') {
       water.ring('water', 1);
       sound.miss();
