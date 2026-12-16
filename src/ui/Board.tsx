@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { clean, overlap, type Dict } from '../engine/dict';
 import { choices } from '../engine/quiz';
-import { check, cpuAction, hardness, LIVES, pointsFor, pointsOf, rankOf, roundsLeft, stopBonusFor, tailOf, type Action, type State } from '../engine/shiritori';
+import { check, cpuAction, FINALE, hardness, LIVES, pointsFor, pointsOf, rankOf, roundsLeft, stopBonusFor, tailOf, type Action, type State } from '../engine/shiritori';
 import { sound } from '../ink/sound';
 import { water } from '../ink/water';
 import { save } from '../online/session';
@@ -20,7 +20,7 @@ interface Props {
   note?: string;
   asked?: boolean;
   /** 通信対戦。CPU の手は部屋主の端末だけが決める */
-  online?: { host: boolean; ready: string[]; start: () => void; dojo: { open: boolean; show: () => void } };
+  online?: { host: boolean; ready: string[]; start: () => void; kura: { open: boolean; show: () => void } };
 }
 interface Quiz {
   id: number;
@@ -66,7 +66,11 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
       water.ring(color ? 'color' : 'ink', k, color ? (k - 1) / 3 : n > 2 ? 0.25 + (l.by / n) * 0.75 : 0.45 + k * 0.14);
       sound.drop(k);
       if (my) mark(dict.words[l.link.w].w, true);
-      setPop({ n: s.count, text: `${n > 2 && !my ? `${s.sides[l.by].name}　` : ''}${k > 1 ? `重ね×${k}` : '1文字重ね'}${extra || (typed ? '・手書き' : '')}　+${pts}`, mine: my });
+      const me0 = s.sides[l.by].score;
+      const rest = Math.max(0, ...s.sides.filter((_, i) => i !== l.by).map((x) => x.score));
+      const flip = s.finale && me0 > rest && me0 - pts <= rest;
+      if (flip) for (let i = 0; i < 3; i++) setTimeout(() => water.ring('color', 3, i / 2), 180 * (i + 1));
+      setPop({ n: s.count, text: flip ? `${my ? '' : `${s.sides[l.by].name}が`}逆転！　+${pts}` : `${n > 2 && !my ? `${s.sides[l.by].name}　` : ''}${k > 1 ? `重ね×${k}` : '1文字重ね'}${extra || (typed ? '・手書き' : '')}　+${pts}`, mine: my });
     } else if (l.kind === 'miss') {
       water.ring('water', 1);
       sound.miss();
@@ -96,6 +100,15 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
     );
     void save();
   }, [s.count]);
+
+  // しまい墨に入ったら、色を続けて落とす
+  const fin = !!s.finale && !s.over;
+  useEffect(() => {
+    if (!fin) return;
+    sound.finale();
+    const ts = [0, 1, 2].map((i) => setTimeout(() => water.ring('color', 2 + i, i / 2), 250 + i * 260));
+    return () => ts.forEach(clearTimeout);
+  }, [fin]);
 
   // CPU の番。まちがえた語を見ている間は待つ
   const reading = quiz?.wrong != null;
@@ -154,7 +167,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
   const card = quiz && dict.words[quiz.id];
   const stuck = !side.hand.some((id) => overlap(tail, dict.words[id].w));
   const hope = mine && typing.length > 2 && overlap(tail, typing) ? `${typing.length}文字${overlap(tail, typing) > 1 ? `・重ね×${overlap(tail, typing)}` : ''}。書けたら +${pointsOf(dict, s, typing, 'A1', true).total} から` : '';
-  const say = note || problem || hope || (!mine ? `${up.name}が考えている…` : stuck ? 'つながる札がない。書くか、筆を置く' : 'つながる札を選ぶ');
+  const say = note || problem || hope || (!mine ? `${up.name}が考えている…` : stuck ? 'つながる札がない。書くか、筆を置く' : fin ? `しまい墨。点が${s.finale![me]}倍${s.chance >= 0 ? '、逆転札がある' : ''}` : tail !== dict.words[link.w].w ? `ly は除いて、${tail} からつなぐ` : 'つながる札を選ぶ');
   return (
     <main className="game">
       <header className={n > 2 ? 'hud many' : 'hud'}>
@@ -163,7 +176,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
         </button>
         {n > 2 ? (
           <>
-            <p className="left">あと{roundsLeft(s)}巡</p>
+            <p className="left">{fin ? <b>しまい墨</b> : `あと${roundsLeft(s)}巡`}</p>
             <ol className="seats">
               {s.sides.map((x, i) => (
                 <li key={i} className={`${i === s.turn ? 'on' : ''} ${i === me ? 'me' : ''}`}>
@@ -185,7 +198,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
         </p>
         {s.mode === 'duel' ? (
           <>
-            <p className="left">あと{roundsLeft(s)}巡</p>
+            <p className="left">{fin ? <b>しまい墨</b> : `あと${roundsLeft(s)}巡`}</p>
             <p className={mine ? 'who foe' : 'who foe on'}>
               <span>{foe.name}</span>
               <strong>
@@ -203,12 +216,18 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
           </>
         )}
       </header>
+      {fin && (
+        <p className="finale">
+          <b>しまい墨</b>
+          最後の1巡。{s.finale![me] === FINALE.chase ? `あなたの点は${FINALE.chase}倍` : `点は${FINALE.lead}倍、追う人は${FINALE.chase}倍`}
+        </p>
+      )}
       <Eye>
         <p className="prev" lang="en">
           {link.k > 0 ? dict.words[s.chain[s.chain.length - 2].w].w : ''}
         </p>
         <div key={`w${s.chain.length}`} className="now">
-          <Ink word={tail} big head={aimK ? 0 : link.k} tail={aimK} />
+          <Ink word={dict.words[link.w].w} big head={aimK ? 0 : link.k} tail={aimK} mute={dict.words[link.w].w.length - tail.length} />
         </div>
         <p className="ja">{dict.words[link.w].ja}</p>
         <p key={`p${pop?.n ?? 0}`} className={pop?.mine ? 'pop mine' : 'pop'}>
@@ -257,6 +276,7 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
                   <li key={id}>
                     <button
                       disabled={!k}
+                      className={k && id === s.chance ? 'chance' : ''}
                       onClick={() => choose(id)}
                       onPointerEnter={() => k && setHover(id)}
                       onPointerLeave={() => setHover(-1)}
@@ -264,15 +284,16 @@ export function Board({ dict, s, me, act, again, quit, note = '', asked = false,
                       onBlur={() => setHover(-1)}
                     >
                       <Ink word={w} head={k} />
+                      {k > 0 && id === s.chance && <i>逆転札</i>}
                       <small>{k ? `+${pointsFor(dict, s, id, false).total}` : ''}</small>
                     </button>
                   </li>
                 );
               })}
             </ul>
-            {online && !mine && !online.dojo.open ? (
-              <button className="wide" onClick={online.dojo.show}>
-                待つ間に単語道場
+            {online && !mine && !online.kura.open ? (
+              <button className="wide" onClick={online.kura.show}>
+                待つ間に墨の蔵
               </button>
             ) : (
             <form className="field" onSubmit={write}>
@@ -312,7 +333,10 @@ function Result({ dict, s, me, again, asked, note, quit, online }: { dict: Dict;
   const solo = s.mode === 'solo';
   const n = s.sides.length;
   const rank = rankOf(s, me);
-  const title = n > 2 ? `${rank}位` : solo ? `${a.right}語` : a.score > b.score ? '勝ち' : a.score < b.score ? '負け' : '引き分け';
+  /** しまい墨で追いついた人、追い抜かれた人 */
+  const chased = s.finale?.[me] === FINALE.chase;
+  const caught = !chased && !!s.finale?.includes(FINALE.chase);
+  const title = n > 2 ? `${chased && rank === 1 ? '逆転' : ''}${rank}位` : solo ? `${a.right}語` : a.score > b.score ? `${chased ? '逆転' : ''}勝ち` : a.score < b.score ? `${caught ? '逆転' : ''}負け` : '引き分け';
   const top = s.chain.filter((l) => l.by === me).sort((x, y) => y.pts - x.pts)[0];
   return (
     <main className="game result">
@@ -358,9 +382,9 @@ function Result({ dict, s, me, again, asked, note, quit, online }: { dict: Dict;
             {asked ? 'ほかの人を待っている…' : 'もう一局'}
           </button>
         )}
-        {asked && online && !online.dojo.open && (
-          <button className="wide" onClick={online.dojo.show}>
-            待つ間に単語道場
+        {asked && online && !online.kura.open && (
+          <button className="wide" onClick={online.kura.show}>
+            待つ間に墨の蔵
           </button>
         )}
         <div className="row">

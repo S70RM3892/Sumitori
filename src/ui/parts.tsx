@@ -31,13 +31,15 @@ export function Eye({ children, open = true }: { children?: ReactNode; open?: bo
 }
 
 /** 英単語。頭の head 文字と尻の tail 文字に色を差す。big のときは目の幅に収まる大きさにする */
-export function Ink({ word, head = 0, tail = 0, big = false }: { word: string; head?: number; tail?: number; big?: boolean }) {
+export function Ink({ word, head = 0, tail = 0, mute = 0, big = false }: { word: string; head?: number; tail?: number; /** 尻の、数えない文字数 */ mute?: number; big?: boolean }) {
+  const end = word.length - mute;
   const style = big ? ({ '--len': Math.max(6, word.length) } as CSSProperties) : undefined;
   return (
     <span className={big ? 'word big' : 'word'} lang="en" style={style}>
       {head > 0 && <em>{word.slice(0, head)}</em>}
-      {word.slice(head, word.length - tail)}
-      {tail > 0 && <em>{word.slice(-tail)}</em>}
+      {word.slice(head, end - tail)}
+      {tail > 0 && <em>{word.slice(end - tail, end)}</em>}
+      {mute > 0 && <s>{word.slice(end)}</s>}
     </span>
   );
 }

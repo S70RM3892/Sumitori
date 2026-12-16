@@ -2,13 +2,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dict } from '../engine/dict';
 import { randomSeed } from '../engine/rng';
-import { apply, newGame, tailOf } from '../engine/shiritori';
+import { apply, newGame } from '../engine/shiritori';
 import { water } from '../ink/water';
 import type { Room, RoomState } from '../online/room';
 import { useSession } from '../online/session';
 import { prefs as readPrefs, setPrefs, usePrefs } from '../store';
 import { Board } from './Board';
-import { Dojo } from './Dojo';
+import { Kura } from './Kura';
 import { Back, Eye } from './parts';
 
 export const CPUS = [
@@ -29,7 +29,7 @@ export function Online({ dict, code }: { dict: Dict; code: string }) {
   const [fail, setFail] = useState('');
   const [asked, setAsked] = useState(0);
   const [open, setOpen] = useState(false);
-  const dojo = { open, show: () => setOpen(true) };
+  const kura = { open, show: () => setOpen(true) };
   const name = account?.name ?? (prefs.nick || (host ? '部屋主' : '客'));
   useEffect(() => {
     let off = false;
@@ -79,9 +79,9 @@ export function Online({ dict, code }: { dict: Dict; code: string }) {
       : g.over
         ? ['終局', asked === room!.gameNo ? '' : '結果を見る']
         : g.turn === me
-          ? [`あなたの番　${tailOf(dict, g)}`, '盤に戻る']
-          : [`${g.sides[g.turn].name}の番　${tailOf(dict, g)}`, ''];
-  const side = <Dojo open={open} close={() => setOpen(false)} text={text} call={call} />;
+          ? [`あなたの番　${dict.words[g.chain[g.chain.length - 1].w].w}`, '盤に戻る']
+          : [`${g.sides[g.turn].name}の番　${dict.words[g.chain[g.chain.length - 1].w].w}`, ''];
+  const side = <Kura open={open} close={() => setOpen(false)} text={text} call={call} />;
   if (g && room) {
     const s = g;
     const away = room.members.filter((m) => !m.here && room.seats.includes(m.id));
@@ -109,7 +109,7 @@ export function Online({ dict, code }: { dict: Dict; code: string }) {
           setAsked(room.gameNo);
           net.current?.ready();
         }}
-        online={{ host, ready, start: () => net.current?.start(), dojo }}
+        online={{ host, ready, start: () => net.current?.start(), kura }}
         quit={quit}
       />
       {side}
@@ -118,13 +118,13 @@ export function Online({ dict, code }: { dict: Dict; code: string }) {
   }
   return (
     <>
-      <Lobby code={code} host={host} fail={fail} room={room} net={net.current} named={!account} quit={quit} dojo={dojo} />
+      <Lobby code={code} host={host} fail={fail} room={room} net={net.current} named={!account} quit={quit} kura={kura} />
       {side}
     </>
   );
 }
 
-function Lobby({ code, host, fail, room, net, named, quit, dojo }: { code: string; host: boolean; fail: string; room: RoomState | null; net: Room | null; named: boolean; quit: () => void; dojo: { open: boolean; show: () => void } }) {
+function Lobby({ code, host, fail, room, net, named, quit, kura }: { code: string; host: boolean; fail: string; room: RoomState | null; net: Room | null; named: boolean; quit: () => void; kura: { open: boolean; show: () => void } }) {
   const prefs = usePrefs();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -167,8 +167,8 @@ function Lobby({ code, host, fail, room, net, named, quit, dojo }: { code: strin
       <button className="back" onClick={quit} style={{ justifySelf: 'start' }}>
         部屋を出る
       </button>
-      <button className="back aside" onClick={dojo.show} disabled={dojo.open}>
-        待つ間に単語道場
+      <button className="back aside" onClick={kura.show} disabled={kura.open}>
+        待つ間に墨の蔵
       </button>
       <Eye>
         <p>部屋の番号</p>

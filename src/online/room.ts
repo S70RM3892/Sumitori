@@ -11,7 +11,7 @@ const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const newCode = () => [...crypto.getRandomValues(new Uint8Array(5))].map((b) => ABC[b % ABC.length]).join('');
 export const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 /** 語の番号で手を送るので、語のデータと点の決まりが同じ版どうしだけをつなぐ。点の決まりを変えたら頭の数字を上げる */
-const EDITION = `7.${version.words}.${version.wide}`;
+const EDITION = `8.${version.words}.${version.wide}`;
 export const MAX_PLAYERS = 6;
 /** これだけ通信が切れたら、代わりの CPU が打つ */
 const AWAY_MS = 30_000;

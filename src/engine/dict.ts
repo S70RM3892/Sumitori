@@ -20,6 +20,12 @@ export function overlap(a: string, b: string): number {
 /** 全角の英字や、変換で入った空白も、半角の小文字 1 語としてそろえる */
 export const clean = (s: string): string => s.normalize('NFKC').replace(/[\s\u200b\ufeff]/g, '').toLowerCase();
 
+/**
+ * つなぐときと長さを数えるときの形。-ly は数えない（quickly の次は quick からつなぐ）。
+ * -ly の語は山ほどあるのに y で始まる語は 20 ほどしかなく、ly をつけるだけで相手を止められてしまうため。
+ */
+export const stem = (w: string): string => (w.length > 3 && w.endsWith('ly') ? w.slice(0, -2) : w);
+
 export class Dict {
   /** 前半 core 語が札や CPU の手に使う語。その後ろは、自分で書いたときだけ認める語 */
   readonly words: Word[];
@@ -55,7 +61,7 @@ export class Dict {
   }
   /** 枯れ字: この字で始まる語がとても少なく、続けにくい終わり方（y・x・z・k など） */
   isDry(w: string): boolean {
-    return this.startingWith(w.slice(-1)).length < 30;
+    return this.startingWith(stem(w).slice(-1)).length < 30;
   }
 }
 

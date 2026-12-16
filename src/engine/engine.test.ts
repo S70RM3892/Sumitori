@@ -2,11 +2,11 @@ import { describe, expect, test } from 'vitest';
 import raw from '../data/words.json';
 import wideRaw from '../data/wide.json';
 import rootsRaw from '../data/roots.json';
-import { Dict, inRange, overlap, type RawWord } from './dict';
+import { Dict, inRange, overlap, stem, type RawWord } from './dict';
 import { choices } from './quiz';
 import { next } from './rng';
 import { makeRoots, type RawRoot } from './roots';
-import { apply, check, cpuAction, HAND, newGame, pointsOf, rankOf, ROUNDS, roundsFor, STOP_BONUS, tailOf, type Action, type State } from './shiritori';
+import { apply, check, cpuAction, HAND, FINALE, newGame, pointsOf, rankOf, ROUNDS, roundsFor, STOP_BONUS, tailOf, type Action, type State } from './shiritori';
 
 const d = new Dict(raw as unknown as RawWord[], (wideRaw as string[])[0]);
 const seeded = (seed: number) => {
@@ -54,7 +54,7 @@ describe('しりとり', () => {
       const { s } = play(seed, 3, 1);
       expect(s.count).toBe(ROUNDS * 2);
       expect(new Set(s.chain.map((l) => l.w)).size).toBe(s.chain.length);
-      s.chain.forEach((l, i) => l.by >= 0 && expect(overlap(d.words[s.chain[i - 1].w].w, d.words[l.w].w)).toBe(l.k));
+      s.chain.forEach((l, i) => l.by >= 0 && expect(overlap(stem(d.words[s.chain[i - 1].w].w), d.words[l.w].w)).toBe(l.k));
     }
   });
   test('同じ種と同じ手からは同じ結果になる（通信対戦の前提）', () => {
@@ -245,4 +245,57 @@ test('難しい語ほど点が高い', () => {
 });
 test('全角や空白まじりでも同じ語として認める', () => {
   for (const x of ['otherwise', 'Otherwise ', 'ｏｔｈｅｒｗｉｓｅ', 'other wise']) expect(d.find(x)?.w).toBe('otherwise');
+});
+
+test('しまい墨: 最後の 1 巡だけ、先頭は 2 倍、追う人は 3 倍。追う人には深く重なる札がある', () => {
+  let chances = 0;
+  for (const n of [2, 4]) {
+    for (let g = 0; g < 40; g++) {
+      const r = seeded(g + n);
+      let s = newGame(d, { mode: 'duel', range: 'niji', seed: g, sides: Array.from({ length: n }, (_, i) => ({ name: `${i}`, cpu: 2 })) });
+      while (!s.over) {
+        const last = s.count >= (roundsFor(n) - 1) * n;
+        expect(!!s.finale).toBe(last);
+        if (s.finale) {
+          const boost = s.finale[s.turn];
+          const w = tailOf(d, s).slice(-1) + '----';
+          expect(pointsOf(d, s, w, 'A1', false).total).toBe(pointsOf(d, { ...s, finale: null }, w, 'A1', false).total * boost);
+          if (s.chance >= 0) {
+            chances++;
+            expect(boost).toBe(FINALE.chase);
+            expect(s.sides[s.turn].hand).toContain(s.chance);
+            expect(overlap(tailOf(d, s), d.words[s.chance].w)).toBeGreaterThan(1);
+          }
+        } else expect(s.chance).toBe(-1);
+        s = apply(d, s, cpuAction(d, s, r))!;
+      }
+    }
+  }
+  expect(chances).toBeGreaterThan(80);
+});
+
+test('-ly は数えない: ly を除いた形からつなぎ、長さの点にもならない', () => {
+  const s = newGame(d, { mode: 'solo', range: 'all', seed: 3, sides: [{ name: 'a', cpu: 0 }] });
+  const c = tailOf(d, s).slice(-1);
+  expect(pointsOf(d, s, c + '-----ly', 'A1', false).total).toBe(pointsOf(d, s, c + '-----', 'A1', false).total);
+  const q = { ...s, chain: [{ ...s.chain[0], w: d.find('quickly')!.id }] };
+  expect(tailOf(d, q)).toBe('quick');
+  expect(check(d, q, 'kind')).toHaveProperty('id');
+  expect(check(d, q, 'yellow')).toEqual({ problem: 'unlinked' });
+});
+
+test('どの字で終わっても、つながる札が配られる', () => {
+  for (const range of ['kihon', 'kyote', 'niji', 'all'] as const) {
+    for (const c of 'abcdefghiklmnoprstuvwxyz') {
+      const from = d.words.find((w) => w.w.length > 3 && stem(w.w).endsWith(c));
+      if (!from) continue;
+      const s = newGame(d, { mode: 'duel', range, seed: 5, sides: [{ name: 'a', cpu: 2 }, { name: 'b', cpu: 2 }] });
+      // 前の人がこの語を書いたことにする
+      const link = overlap(tailOf(d, s), from.w);
+      const q = link ? s : { ...s, chain: [{ ...s.chain[0], w: d.words.find((w) => w.w.length > 3 && stem(w.w).endsWith(from.w[0]) && w.id !== from.id)!.id }] };
+      const n = apply(d, q, { type: 'play', w: from.id, typed: true, ok: true })!;
+      const fits = n.sides[n.turn].hand.filter((id) => overlap(tailOf(d, n), d.words[id].w));
+      expect(fits.length, `${range} ${from.w}`).toBeGreaterThanOrEqual(c === 'x' ? 1 : 3);
+    }
+  }
 });
