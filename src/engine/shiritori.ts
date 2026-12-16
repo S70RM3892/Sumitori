@@ -20,7 +20,8 @@ export const stopBonusFor = (n: number): number => Math.max(10, Math.round(STOP_
 export const roundsLeft = (s: State): number => Math.ceil((roundsFor(s.sides.length) * s.sides.length - s.count) / s.sides.length);
 /** 席の順位（同点は同じ順位） */
 export const rankOf = (s: State, i: number): number => 1 + s.sides.filter((x) => x.score > s.sides[i].score).length;
-const BASE = [0, 10, 30, 60, 100];
+/** 重ねた 1 文字ごとの点。さらに全体が、重ねた文字数だけ倍になる */
+const PER_LETTER = 10;
 
 export interface Side {
   name: string;
@@ -171,10 +172,10 @@ export const pointsFor = (d: Dict, s: State, id: number, typed: boolean): Points
 export function pointsOf(d: Dict, s: State, w: string, lv: string, typed: boolean): Points {
   const k = overlap(tailOf(d, s), w);
   const length = Math.max(0, w.length - 4) * 5;
-  const base = BASE[k];
+  const base = PER_LETTER * k;
   const level = hardness(w, lv);
   const streak = Math.min(s.sides[s.turn].streak, 5) * 5;
-  return { k, base, level, length, streak, typed, total: (base + level + length + streak) * (typed ? 2 : 1) };
+  return { k, base, level, length, streak, typed, total: (base + level + length + streak) * k * (typed ? 2 : 1) };
 }
 
 export type Problem = 'unknown' | 'used' | 'unlinked';

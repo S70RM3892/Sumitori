@@ -227,6 +227,15 @@ test('同じ重なりなら、長い語ほど点が高い', () => {
   expect([3, 4, 5, 10].map((n) => at(n) - at(4))).toEqual([0, 0, 5, 30]);
   expect(at(10, true)).toBe(at(10) * 2);
 });
+test('同じ語なら、重ねるほど倍々に高い。やさしい語を深く重ねるほうが、難しい語を 1 文字だけ重ねるより高い', () => {
+  const s = newGame(d, { mode: 'solo', range: 'all', seed: 3, sides: [{ name: 'a', cpu: 0 }] });
+  const t = tailOf(d, s);
+  const at = (k: number, lv: string, n: number) => pointsOf(d, s, (t.slice(-k) + '---------').slice(0, n), lv, false);
+  const same = [1, 2, 3].map((k) => at(k, 'B2', 8).total);
+  expect([1, 2, 3].map((k) => at(k, 'B2', 8).k)).toEqual([1, 2, 3]);
+  expect(same).toEqual([45, 110, 195]);
+  expect(at(3, 'A1', 5).total).toBeGreaterThan(at(1, 'C1', 10).total);
+});
 test('難しい語ほど点が高い', () => {
   const s = newGame(d, { mode: 'solo', range: 'all', seed: 3, sides: [{ name: 'a', cpu: 0 }] });
   const w = tailOf(d, s).slice(-1) + '-----';
